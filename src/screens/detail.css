@@ -1,0 +1,753 @@
+.dt-card :is(h1, h2, h3, h4, p, ol, dl, dd) {
+  margin: 0;
+}
+.dt-card :is(h1, h2, h3, h4) {
+  font-weight: 650;
+  line-height: 1.45;
+}
+.dt-card h2 {
+  font-size: 17px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dt-card h3,
+.dt-card h4 {
+  font-size: 15px;
+}
+.dt-card h4 {
+  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.dt-card h2 svg,
+.dt-card summary svg:first-child {
+  color: var(--primary);
+}
+.dt-card .math-text {
+  display: block;
+  overflow-x: auto;
+  padding-block: 1px;
+}
+.dt-head,
+.dt-buttons {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.dt-head {
+  justify-content: space-between;
+}
+.dt-head .dt-link {
+  min-height: 32px;
+  font-size: 14px;
+  gap: 6px;
+}
+.dt-buttons {
+  justify-content: flex-end;
+}
+.dt-option,
+.dt-diagram {
+  padding: 8px 14px;
+  margin-top: 8px;
+  background: var(--bg);
+  border-radius: 9px;
+  font-size: 15px;
+}
+.dt-root .dt-muted {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.65;
+}
+.dt-card .dt-head + .dt-muted {
+  margin-top: -7px;
+}
+
+.dt-card summary,
+.dt-archive > summary {
+  list-style: none;
+  user-select: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 550;
+  min-height: 30px;
+}
+.dt-card summary::-webkit-details-marker {
+  display: none;
+}
+.dt-card summary svg:last-child {
+  margin-left: auto;
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+.dt-card details[open] > summary,
+.dt-archive[open] > summary {
+  margin-bottom: 12px;
+}
+.dt-card details[open] > summary svg:last-child,
+.dt-archive[open] > summary svg:last-child {
+  transform: rotate(180deg);
+}
+.dt-terms {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.dt-terms > span {
+  background: var(--bg);
+  border-radius: 9px;
+  padding: 5px 10px;
+  font-size: 14px;
+  max-width: 100%;
+}
+.dt-choice,
+.dt-guidance {
+  display: flex;
+  border-radius: 12px;
+  background: var(--bg);
+  padding: 4px;
+  gap: 4px;
+}
+.dt-choice {
+  align-self: flex-start;
+}
+.dt-choice button {
+  border-radius: 9px;
+  min-height: 33px;
+  padding: 4px 16px;
+  font-weight: 550;
+  font-size: 13px;
+  color: var(--muted);
+}
+.dt-choice button[aria-pressed='true'] {
+  color: var(--primary);
+  background: var(--card);
+  box-shadow: 0 2px 5px rgb(31 46 98 / 7%);
+}
+.dt-guidance {
+  flex-direction: column;
+  gap: 11px;
+  padding: 12px 15px;
+  font-size: 14px;
+}
+.dt-guidance b {
+  font-weight: 550;
+  color: var(--primary);
+  display: block;
+  margin-bottom: 3px;
+}
+.dt-guidance button {
+  min-height: 28px;
+}
+.dt-warning,
+.dt-exam {
+  padding: 15px 17px;
+  border-radius: 13px;
+  background: var(--soft);
+}
+.dt-warning {
+  background: color-mix(in srgb, var(--gold) 12%, var(--card));
+}
+.dt-warning h4 {
+  color: color-mix(in srgb, var(--gold) 50%, var(--ink));
+}
+.dt-exam {
+  background: color-mix(in srgb, var(--green) 8%, var(--card));
+}
+.dt-exam h4 {
+  color: color-mix(in srgb, var(--green) 63%, var(--ink));
+}
+.dt-exam .dt-muted {
+  margin-top: 9px;
+}
+.dt-solution {
+  display: flex;
+  flex-direction: column;
+  gap: 17px;
+}
+.dt-solution ol {
+  padding: 0;
+  list-style: none;
+}
+.dt-solution li {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 25px minmax(0, 1fr);
+  margin-top: 12px;
+}
+.dt-solution li > span {
+  text-align: center;
+  color: var(--primary);
+  background: var(--soft);
+  font-weight: 600;
+  font-size: 13px;
+  width: 25px;
+  height: 25px;
+  line-height: 25px;
+  border-radius: 50%;
+  margin-top: 1px;
+}
+.dt-archive {
+  display: block;
+  padding-block: 16px;
+}
+.dt-archive > summary {
+  font-size: 16px;
+  font-weight: 600;
+}
+.dt-archive dl > div {
+  display: grid;
+  grid-template-columns: minmax(86px, 26%) minmax(0, 1fr);
+  gap: 12px;
+  font-size: 14px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.dt-archive dt {
+  color: var(--muted);
+}
+.dt-archive a {
+  color: var(--primary);
+}
+.dt-archive .dt-muted {
+  margin-top: 9px;
+}
+.dt-remove {
+  align-self: center;
+  color: var(--red);
+  min-height: 44px;
+  font-size: 14px;
+}
+.dt-config {
+  min-inline-size: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+.dt-config .ed-field select {
+  font-weight: 400;
+  font-size: 15px;
+}
+.dt-root .modal .dt-err {
+  color: var(--red);
+  margin-top: 10px;
+}
+.dt-config .ed-note svg {
+  vertical-align: middle;
+  margin: 0 6px 2px 0;
+}
+.dt-photo {
+  position: relative;
+  display: block;
+  width: 100%;
+  background: var(--bg);
+  border-radius: 13px;
+  overflow: hidden;
+  cursor: zoom-in;
+}
+.dt-photo img {
+  display: block;
+  object-fit: contain;
+  width: 100%;
+  max-height: min(42dvh, 375px);
+}
+.dt-photo span {
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
+  color: white;
+  width: 34px;
+  height: 34px;
+  background: #101b33ad;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+}
+.dt-viewer {
+  border: 0;
+  margin: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  color: white;
+  background: #090c13;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+}
+.dt-viewer[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+}
+.dt-viewer > header,
+.dt-viewer > footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+}
+.dt-viewer > footer {
+  justify-content: center;
+  gap: 16px;
+  padding-block: 16px;
+}
+.dt-viewer .icon-btn,
+.dt-viewer .dt-reset {
+  color: white;
+  background: #ffffff16;
+  border-radius: 14px;
+  height: 44px;
+}
+.dt-viewer .dt-reset {
+  min-width: 110px;
+  font-variant-numeric: tabular-nums;
+}
+.dt-stage {
+  display: grid;
+  place-items: center;
+  touch-action: none;
+  overflow: hidden;
+  cursor: grab;
+  min-height: 0;
+  min-width: 0;
+  user-select: none;
+}
+.dt-stage:active {
+  cursor: grabbing;
+}
+.dt-stage img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  min-height: 0;
+  min-width: 0;
+}
+
+.dt-root {
+  --dt-page: #f4f6ff;
+  --dt-edge: 18px;
+  --dt-paper: #f6f8ff;
+  --dt-grid: #e9eefc;
+  --dt-mint: #e3f9f2;
+  --dt-positive: #04745c;
+  --dt-title: #161d36;
+  --dt-copy: #39425c;
+  min-height: 100dvh;
+  background: var(--dt-page);
+  color: var(--dt-title);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+:root[data-theme='dark'] .dt-root {
+  --dt-page: var(--bg);
+  --dt-paper: #1c263e;
+  --dt-grid: #28324a;
+  --dt-mint: #183d3c;
+  --dt-positive: #72e3c5;
+  --dt-title: var(--ink);
+  --dt-copy: #c9d2eb;
+}
+.dt-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  padding-top: env(safe-area-inset-top);
+  background: var(--dt-page);
+}
+.dt-toolbar > div,
+.dt-main {
+  width: min(100%, 720px);
+  margin-inline: auto;
+  padding-inline: var(--dt-edge);
+}
+.dt-toolbar > div {
+  min-height: 72px;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+}
+.dt-toolbar .icon-btn {
+  width: 44px;
+  height: 44px;
+  color: currentColor;
+}
+.dt-toolbar .icon-btn:first-child {
+  margin-left: -11px;
+}
+.dt-toolbar .icon-btn:last-child {
+  margin-left: 9px;
+}
+.dt-toolbar .icon-btn svg {
+  width: 23px;
+  height: 23px;
+}
+.dt-toolbar .icon-btn:first-child svg {
+  width: 29px;
+  height: 29px;
+}
+.dt-toolbar .icon-btn[aria-pressed='true'] {
+  color: var(--primary);
+}
+.dt-toolbar h1 {
+  font-size: 1.23rem;
+  text-align: center;
+  letter-spacing: -0.4px;
+  font-weight: 650;
+}
+.dt-main {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-bottom: calc(45px + env(safe-area-inset-bottom));
+}
+.dt-root .dt-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  min-width: 0;
+  border-radius: 20px;
+  border: 0;
+  box-shadow: 0 3px 12px #15245b08;
+}
+.dt-root .dt-archive {
+  display: block;
+  padding-block: 14px;
+}
+.dt-tags,
+.dt-images {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.dt-tags > span {
+  font-weight: 550;
+  font-size: 0.775rem;
+  line-height: 1.35;
+  background: var(--soft);
+  padding: 5px 10px;
+  color: var(--primary);
+  border-radius: 8px;
+  max-width: 100%;
+}
+.dt-tags > span + span {
+  color: var(--dt-copy);
+  background: var(--bg);
+}
+.dt-tags > span .math-text {
+  padding: 0;
+}
+.dt-body {
+  font-size: 1.02rem;
+  line-height: 1.6;
+  color: var(--dt-title);
+}
+.dt-body .math-text {
+  padding: 0;
+}
+.dt-body .katex {
+  display: inline-block;
+  font-size: 1.14em;
+}
+.dt-images {
+  flex-direction: column;
+  gap: 10px;
+}
+.dt-images .dt-choice button {
+  min-height: 40px;
+}
+.dt-paper {
+  background-color: var(--dt-paper);
+  background-image:
+    linear-gradient(var(--dt-grid) 1px, transparent 1px),
+    linear-gradient(to right, var(--dt-grid) 1px, transparent 1px);
+  background-size: 17px 17px;
+  background-position: center center;
+  padding: 13px 15px 11px;
+  border-radius: 14px;
+  font-size: 1rem;
+}
+.dt-card .dt-paper h2 {
+  font-size: 1rem;
+  color: var(--dt-copy);
+  font-weight: 600;
+  margin-bottom: 3px;
+}
+.dt-step button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px;
+  align-items: center;
+  text-align: left;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  gap: 10px;
+  min-height: 39px;
+  padding: 4px 0;
+  border-radius: 8px;
+}
+.dt-step + .dt-step {
+  border-top: 1px dashed color-mix(in srgb, var(--muted) 20%, transparent);
+}
+.dt-mark {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+.dt-mark svg {
+  stroke-width: 2.9;
+}
+.dt-step.correct .dt-mark {
+  color: #13af89;
+}
+.dt-step.incorrect .dt-mark {
+  color: #e5484d;
+}
+.dt-step.uncertain .dt-mark {
+  color: #b46606;
+}
+.dt-step.first .dt-mark {
+  background: color-mix(in srgb, #e5484d 10%, transparent);
+  border-radius: 50%;
+  height: 24px;
+}
+.dt-step.first .math-text {
+  text-decoration: underline;
+  text-decoration-color: #e5484d80;
+  text-underline-offset: 4px;
+}
+.dt-step button:hover,
+.dt-step button[aria-expanded='true'] {
+  background: color-mix(in srgb, var(--card) 60%, transparent);
+}
+.dt-feedback {
+  padding: 7px 10px;
+  margin-bottom: 4px;
+  background: var(--card);
+  border-radius: 9px;
+  font-size: 0.9rem;
+}
+.dt-feedback b {
+  color: var(--muted);
+}
+.correct .dt-feedback b {
+  color: var(--dt-positive);
+}
+.incorrect .dt-feedback b {
+  color: var(--red);
+}
+.dt-sr {
+  position: absolute !important;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.dt-root .dt-diagnosis {
+  background:
+    radial-gradient(
+      ellipse at top left,
+      color-mix(in srgb, var(--dt-mint) 88%, transparent),
+      transparent 66%
+    ),
+    var(--card);
+  gap: 8px;
+  padding: 17px 18px;
+}
+.dt-diagnosis-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  color: var(--dt-positive);
+}
+.dt-diagnosis-head h2 {
+  font-size: 1.08rem;
+  letter-spacing: -0.2px;
+}
+.dt-diagnosis-head > span {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  background: #2dc49f;
+  color: white;
+}
+.dt-diagnosis-head svg {
+  width: 22px;
+  height: 22px;
+  stroke-width: 2;
+}
+.dt-diagnosis-head.dt-caution {
+  color: var(--dt-copy);
+}
+.dt-diagnosis-head.dt-caution > span {
+  background: #ffb547;
+  color: #5f3800;
+}
+.dt-card .dt-diagnosis-title {
+  font-size: 1.27rem;
+  line-height: 1.4;
+  font-weight: 680;
+  letter-spacing: -0.4px;
+}
+.dt-reason-text .katex {
+  display: inline-block;
+}
+.dt-reason-text {
+  text-wrap: pretty;
+  font-size: 0.95rem;
+  color: var(--dt-copy);
+  line-height: 1.46;
+  margin-top: -4px;
+}
+.dt-correct {
+  display: flex;
+  gap: 6px 15px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--dt-mint);
+  color: var(--dt-positive);
+  padding: 10px 14px;
+  border-radius: 13px;
+  margin-top: 3px;
+  min-height: 54px;
+}
+.dt-correct h4 {
+  gap: 8px;
+  margin: 0;
+  font-weight: 600;
+}
+.dt-correct .math-text {
+  font-size: 1.16rem;
+  line-height: 1.55;
+  font-weight: 600;
+}
+.dt-try.btn {
+  font-size: 1.13rem;
+  border-radius: 16px;
+  min-height: 58px;
+  gap: 10px;
+  font-weight: 600;
+  box-shadow: 0 5px 12px #4664ff20;
+}
+.dt-try.btn svg {
+  width: 21px;
+  height: 21px;
+  stroke-width: 2.25;
+}
+.dt-main .dt-tools {
+  justify-content: space-between;
+}
+.dt-root .dt-link,
+.dt-root .link,
+.dt-root .icon-btn,
+.dt-root summary {
+  min-height: 40px;
+}
+.dt-category {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+.dt-category h4 {
+  margin: 0;
+}
+.dt-root .dt-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 40px;
+}
+.dt-root .dt-check input {
+  width: 19px;
+  height: 19px;
+  margin: 0;
+}
+.dt-root :is(textarea, input, select) {
+  font-size: 1.067rem;
+}
+.dt-retry {
+  line-height: 1.5;
+}
+.dt-retry .math-text {
+  display: block;
+  overflow-x: auto;
+}
+.dt-attempt {
+  border-top: 1px solid var(--line);
+  padding-block: 12px;
+}
+.dt-attempt small svg {
+  color: var(--dt-positive);
+}
+.dt-root .modal .actions .btn {
+  padding-inline: 9px;
+}
+@media (min-width: 621px) {
+  .dt-root .dt-card {
+    padding: 25px;
+    gap: 17px;
+  }
+  .dt-root .dt-archive {
+    padding-block: 15px;
+  }
+  .dt-paper {
+    padding: 17px 22px;
+  }
+  .dt-step button {
+    min-height: 44px;
+    font-size: 1.08rem;
+  }
+  .dt-toolbar > div {
+    min-height: 82px;
+  }
+  .dt-body {
+    font-size: 1.15rem;
+  }
+  .dt-reason-text {
+    font-size: 1.06rem;
+  }
+}
+@media (max-width: 374px) {
+  .dt-root {
+    --dt-edge: 12px;
+  }
+  .dt-main {
+    gap: 14px;
+  }
+  .dt-root .dt-card {
+    padding: 15px;
+  }
+  .dt-tags > span {
+    font-size: 0.78rem;
+    padding: 5px 8px;
+  }
+  .dt-paper {
+    padding: 11px;
+  }
+  .dt-toolbar h1 {
+    font-size: 1.1rem;
+  }
+  .dt-step button {
+    font-size: 0.9rem;
+  }
+  .dt-buttons .btn {
+    padding-inline: 10px;
+  }
+  .dt-root .modal > div {
+    padding: 17px;
+  }
+}
