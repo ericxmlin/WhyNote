@@ -1,9 +1,13 @@
 # WhyNote
 Your personalized AI-driven mistake book.
 
+**[在线体验 WhyBook Demo →](https://ericxmlin.github.io/WhyNote/)**　手机或电脑浏览器直接打开，无需注册或安装 Node.js。
+
+任选一道代数、AP 物理或 AP 化学例题，查看出错的第一步和原因，再点 **Try again** 重做。三道例题均使用预设解析，不调用实时 AI。收藏和重做进度只保存在当前浏览器中。
+
 这个仓库存放 **WhyBook V1.0** 的完整源码。项目含网页、iOS 和 Android 的构建配置、AI 服务端、数据库迁移、测试和设计资源。
 
-## 从 GitHub 运行
+## 从 GitHub 运行完整应用
 
 安装 [Node.js 24 LTS](https://nodejs.org/) 和 Git 后，在终端运行
 
@@ -80,7 +84,7 @@ npm run dev
 
 ### 从演示版启用云端和真实分析
 
-- **演示版**　不用准备任何配置。九道英文样题附有独立的作答和分析，全部标注为 **Sample AI Analysis**。微积分题包含一种正确解法。新上传的图片只能手动整理。
+- **完整应用的访客模式**　不用准备任何配置。九道英文样题附有独立的作答和分析，全部标注为 **Sample AI Analysis**。微积分题包含一种正确解法。新上传的图片只能手动整理。
 - **账号和同步**　先读 [Supabase 配置](docs/Supabase.md)，在独立测试项目运行 SQL，设置邮箱回跳和前端 `.env.local`。账号登录后可选择复制访客题目。数据库以用户和题目 UUID 组成联合主键，题目中的课程快照、步骤、笔记、重做保存在 JSONB，图片通过私有桶关联。同步会校验归属，按 ID 合并重做，普通冲突按更新时间处理。
 - **真实 AI**　按 [AI 服务指南](docs/AI.md) 配置 `server/.env`，在另一个终端执行 `npm run api`，把前端 API 地址指向该服务并重启。登录后点 **Read Photos**，校对题干、识别不清的符号和逐行过程，再选择 **Analyze My Mistake** 或 **Get Solution**。若没有足够的作答证据，只提供一般指导。请勿把 AI 密钥或管理员密钥写进 VITE 变量、网页或安装包。
 - **更多资料**　[课程和学术边界](docs/Curricula.md) · [Android 和 iOS](docs/Mobile.md) · [测试步骤及验收表](docs/Testing.md)。
