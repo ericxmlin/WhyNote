@@ -1,0 +1,69 @@
+name: Publish WhyBook
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: whybook-production
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:db
+      - run: npm run build:pages
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:pages
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pages
+          path: dist-pages
+          if-no-files-found: error
+          retention-days: 1
+  publish:
+    needs: check
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+      - uses: actions/download-artifact@v4
+        with:
+          name: pages
+          path: ${{ runner.temp }}/pages
+      - name: Publish only the verified build and request a branch build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA" || exit 0
+          echo "Previous gh-pages commit: $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          test -s "$RUNNER_TEMP/pages/index.html"
+          git rm -qr -- .
+          cp -R "$RUNNER_TEMP/pages/." .
+          touch .nojekyll
+          git add -A
+          if ! git diff --cached --quiet; then
+            git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Publish WhyBook $GITHUB_SHA"
+            git push origin HEAD:gh-pages
+          fi
+          # Push events from GITHUB_TOKEN do not start a Pages build automatically.
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
