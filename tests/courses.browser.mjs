@@ -74,7 +74,7 @@ try {
   await choose('Guided Learning')
   await choose('Finish setup')
   await dialog.waitFor({ state: 'hidden' })
-  await page.goto(new URL('/', url).href)
+  await page.goto(new URL('.', url).href)
   await click('Profile')
   await check('profile')
   await click('Edit')
