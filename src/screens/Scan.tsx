@@ -41,7 +41,14 @@ import './scan.css'
 
 type Mode = 'camera' | 'album'
 type Source = { master: string; quad: Quad; quality: Quality }
-type Props = { mode: Mode; t: T; onConfirm: (images: Images) => void; onClose: () => void }
+type Props = {
+  mode: Mode
+  t: T
+  file?: File
+  original?: string
+  onConfirm: (images: Images) => void
+  onClose: () => void
+}
 const accept = 'image/jpeg,image/png,image/webp'
 const nextPaint = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
 const native = Capacitor.isNativePlatform()
@@ -511,7 +518,7 @@ function ImageEditor({
   )
 }
 
-export function Scan({ mode: initialMode, t, onConfirm, onClose }: Props) {
+export function Scan({ mode: initialMode, t, onConfirm, onClose, file, original }: Props) {
   const [mode, setMode] = useState<Mode>(initialMode)
   const [src, setSrc] = useState<Source>()
   const [error, setError] = useState('')
@@ -544,12 +551,13 @@ export function Scan({ mode: initialMode, t, onConfirm, onClose }: Props) {
     window.addEventListener('keydown', escape, true)
     return () => window.removeEventListener('keydown', escape, true)
   }, [onClose])
-  const load = async (file?: File) => {
-    if (!file) return
+  const load = async (input?: File | string) => {
+    if (!input) return
     setPending(true)
     setError('')
     try {
-      const master = await fileToImage(file)
+      const master = typeof input === 'string' ? input : await fileToImage(input)
+      if (!/^data:image\/(?:jpeg|png|webp);base64,/.test(master)) throw Error('format')
       const canvas = await orient(master, 0, 480)
       const { width, height } = canvas
       const data = canvas.getContext('2d')!.getImageData(0, 0, width, height).data
@@ -595,8 +603,23 @@ export function Scan({ mode: initialMode, t, onConfirm, onClose }: Props) {
   // Enter the platform picker from the user's tap. Keep the drop zone and
   // explicit chooser available after cancel or if the browser blocks the picker.
   useLayoutEffect(() => {
-    if (initialMode === 'album' || native) void choose(initialMode)
-  }, [initialMode])
+    if (file || original) void load(file || original)
+    else if (initialMode === 'album' || native) void choose(initialMode)
+  }, [initialMode, file, original])
+  useEffect(() => {
+    if (pending || src || native) return
+    const paste = (event: ClipboardEvent) => {
+      const image = Array.from(event.clipboardData?.files ?? []).find((item) =>
+        item.type.startsWith('image/'),
+      )
+      if (!image || event.defaultPrevented) return
+      event.preventDefault()
+      setMode('album')
+      void load(image)
+    }
+    window.addEventListener('paste', paste)
+    return () => window.removeEventListener('paste', paste)
+  })
   const change = (next: Mode) => {
     setMode(next)
     setError('')
@@ -678,7 +701,7 @@ export function Scan({ mode: initialMode, t, onConfirm, onClose }: Props) {
                       <Upload size={18} />
                       {t('Choose image')}
                     </button>
-                    {!native && <small>{t('You can also drop an image here')}</small>}
+                    {!native && <small>{t('Drop a photo here or paste a screenshot.')}</small>}
                   </div>
                   <button className="scan-alternative" onClick={() => change('camera')}>
                     <CameraIcon size={18} />

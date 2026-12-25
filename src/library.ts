@@ -3,21 +3,29 @@ import { get, set, setMany, delMany } from 'idb-keyval'
 import { type User } from '@supabase/supabase-js'
 import { catalog, samples } from './curricula'
 import { cloudEnabled, currentUser, onAuth, syncLibrary, migrateGuest } from './services/cloud'
+import { clearEdits } from './services/editDraft'
+import { syncBase, SyncConflict, type Choice, type SyncBase } from './services/syncMerge'
 import type { Course, Library, Prefs, Profile, Question } from './types'
 
 export const guest = 'guest'
 const key = (id: string) => 'whybook-v1:' + id
+const baseKey = (id: string) => 'whybook-sync-base:' + id
+const importKey = (id: string) => 'whybook-import-offered:' + id
 const draftKey = (id: string) => 'whybook-draft:' + id
 // Separate draft writes from the potentially large archive. Saving a new
 // question and clearing its draft commit together in one IDB transaction.
-const persist = (id: string, lib: Library) => {
+const persist = (id: string, lib: Library, base?: SyncBase) => {
   const { draft, ...archive } = lib
   return setMany([
     [key(id), archive],
     [draftKey(id), draft],
+    ...(base ? [[baseKey(id), base] as [string, SyncBase]] : []),
   ])
 }
 export const now = () => new Date().toISOString()
+// A clock correction or two edits in the same millisecond should not hide
+// a pending change from the last accepted revision.
+const editedAt = (prior: string) => new Date(Math.max(Date.now(), Date.parse(prior) + 1)).toISOString()
 export function uid() {
   if (crypto.randomUUID) return crypto.randomUUID()
   const a = crypto.getRandomValues(new Uint8Array(16))
@@ -105,6 +113,8 @@ type Store = {
   fail: boolean
   localError: boolean
   sync: 'idle' | 'syncing' | 'synced' | 'error'
+  conflict?: SyncConflict
+  offerImport?: boolean
 }
 export const useLibrary = create<Store>(() => ({
   id: '',
@@ -122,13 +132,28 @@ function transaction<T>(fn: () => Promise<T>) {
   return p
 }
 let session = 0
+let base: SyncBase | undefined
+let choices: Record<string, Choice> = {}
+let retries = 0
 let timer: ReturnType<typeof setTimeout>
 async function open(user: User | null) {
   const id = user?.id || guest
   if (read().id === id && !read().fail) return
   const mySession = ++session
   clearTimeout(timer)
-  write({ id, user, lib: undefined, fail: false, localError: false, sync: 'idle' })
+  base = undefined
+  choices = {}
+  retries = 0
+  write({
+    conflict: undefined,
+    offerImport: false,
+    id,
+    user,
+    lib: undefined,
+    fail: false,
+    localError: false,
+    sync: 'idle',
+  })
   try {
     await transaction(async () => {
       let lib = await get<Library>(key(id))
@@ -136,6 +161,13 @@ async function open(user: User | null) {
         lib = newLibrary(id)
         await persist(id, lib)
       } else lib.draft = (await get<Question>(draftKey(id))) ?? lib.draft
+      if (user) {
+        const previous = await get<SyncBase>(baseKey(id))
+        const guestData = !(await get(importKey(id))) ? await get<Library>(key(guest)) : undefined
+        if (session !== mySession) return
+        base = previous
+        write({ offerImport: !!guestData?.questions.some((q) => !q.demo && !guestData.deleted[q.id]) })
+      }
       if (session === mySession) write({ lib })
     })
     if (user && mySession === session) await sync()
@@ -161,17 +193,24 @@ export async function boot() {
   }
   if (!read().id) await open(knownUser)
 }
-function schedule() {
+function schedule(delay = 1200) {
   clearTimeout(timer)
-  timer = setTimeout(() => void sync(), 1200)
+  timer = setTimeout(() => void sync(), delay)
 }
 export async function sync() {
   const { lib, user, sync: status } = read()
   if (!user || !lib || status === 'syncing') return
   const at = session
+  clearTimeout(timer)
+  if (!navigator.onLine) {
+    write({ sync: 'error' })
+    return
+  }
   write({ sync: 'syncing' })
   try {
-    const merged = await syncLibrary(user.id, lib)
+    const merged = await syncLibrary(user.id, lib, { base, choices })
+    if (at !== session) return
+    const nextBase = await syncBase(merged, base)
     await transaction(async () => {
       if (at !== session) return
       if (lib !== read().lib) {
@@ -180,15 +219,27 @@ export async function sync() {
         return
       }
       const next = { ...merged, draft: lib.draft }
-      await persist(user.id, next)
-      if (at === session) write({ lib: next, sync: 'synced' })
+      await persist(user.id, next, nextBase)
+      const removed = Object.keys(next.deleted).filter((id) => !lib.deleted[id])
+      if (removed.length) await clearEdits(user.id, removed)
+      if (at !== session) return
+      base = nextBase
+      retries = 0
+      choices = {}
+      write({ lib: next, sync: 'synced', conflict: undefined })
     })
-  } catch {
-    if (at === session) write({ sync: 'error' })
+  } catch (err) {
+    if (at !== session) return
+    const conflict = err instanceof SyncConflict ? err : undefined
+    write({ sync: 'error', conflict })
+    if (!conflict && navigator.onLine && retries < 4) schedule(2500 * 2 ** retries++)
   }
 }
 export async function forgetAccount(id: string) {
-  await transaction(() => delMany([key(id), draftKey(id)]))
+  await transaction(async () => {
+    await delMany([key(id), draftKey(id), baseKey(id), importKey(id)])
+    await clearEdits(id)
+  })
 }
 export async function update(fn: (lib: Library) => Library, syncAfter = true, expected = read().id) {
   const at = session
@@ -213,13 +264,14 @@ export async function update(fn: (lib: Library) => Library, syncAfter = true, ex
   })
 }
 export function saveProfile(profile: Profile) {
-  return update((lib) => ({ ...lib, profile, profileUpdatedAt: now() }))
+  return update((lib) => ({ ...lib, profile, profileUpdatedAt: editedAt(lib.profileUpdatedAt) }))
 }
 export function saveQuestion(q: Question) {
   return update(
     (lib) => {
-      const created = !lib.questions.some((it) => it.id === q.id)
-      const updatedAt = now()
+      const prior = lib.questions.find((it) => it.id === q.id)
+      const created = !prior
+      const updatedAt = prior ? editedAt(prior.updatedAt) : now()
       const next = {
         ...q,
         submission: q.submission ?? { myAnswer: q.myAnswer, myWork: q.myWork },
@@ -235,7 +287,7 @@ export function saveQuestion(q: Question) {
         ...(add
           ? {
               profile: { ...lib.profile, courses: [...lib.profile.courses, q.course] },
-              profileUpdatedAt: updatedAt,
+              profileUpdatedAt: editedAt(lib.profileUpdatedAt),
             }
           : {}),
       }
@@ -244,18 +296,24 @@ export function saveQuestion(q: Question) {
     q.userId,
   )
 }
-export function remove(ids: string[]) {
-  return update((lib) => ({
-    ...lib,
-    questions: lib.questions.filter((q) => !ids.includes(q.id)),
-    deleted: { ...lib.deleted, ...Object.fromEntries(ids.map((id) => [id, now()])) },
-  }))
+export async function remove(ids: string[]) {
+  const owner = read().id
+  await update(
+    (lib) => ({
+      ...lib,
+      questions: lib.questions.filter((q) => !ids.includes(q.id)),
+      deleted: { ...lib.deleted, ...Object.fromEntries(ids.map((id) => [id, now()])) },
+    }),
+    true,
+    owner,
+  )
+  await clearEdits(owner, ids)
 }
 export function favorite(ids: string[], value?: boolean) {
   return update((lib) => ({
     ...lib,
     questions: lib.questions.map((q) =>
-      ids.includes(q.id) ? { ...q, updatedAt: now(), favorite: value ?? !q.favorite } : q,
+      ids.includes(q.id) ? { ...q, updatedAt: editedAt(q.updatedAt), favorite: value ?? !q.favorite } : q,
     ),
   }))
 }
@@ -267,6 +325,34 @@ export async function migrate() {
   if (!read().user) return
   const guestData = await get<Library>(key(guest))
   if (!guestData || !guestData.questions.some((q) => !q.demo)) return false
-  await update((account) => migrateGuest(id, guestData, account), true, id)
-  return true
+  let imported = false
+  await update(
+    (account) => {
+      const next = migrateGuest(id, guestData, account)
+      imported = next.questions.length > account.questions.length
+      return imported ? next : account
+    },
+    true,
+    id,
+  )
+  return imported
+}
+
+export async function decideImport(copy: boolean) {
+  const { id, user } = read()
+  if (!user) return
+  if (copy) await migrate()
+  if (read().id !== id) return
+  try {
+    await set(importKey(id), true)
+  } finally {
+    if (read().id === id) write({ offerImport: false })
+  }
+}
+
+export function resolveConflict(conflict: SyncConflict, keep: Choice['keep']) {
+  if (read().conflict !== conflict) return
+  choices[conflict.id] = { local: conflict.local, remote: conflict.remote, keep }
+  write({ conflict: undefined })
+  return sync()
 }

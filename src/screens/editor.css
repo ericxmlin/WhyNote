@@ -614,3 +614,116 @@
     font-size: max(13px, 0.88rem);
   }
 }
+
+.ed-photo-actions {
+  flex-wrap: wrap;
+}
+.ed-review .ed-chips {
+  margin-top: 12px;
+  align-items: center;
+}
+.ed-root .ed-review button:disabled,
+.ed-root .ed-photo button:disabled {
+  cursor: not-allowed;
+}
+.ai-review {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 14px;
+  overflow-wrap: anywhere;
+}
+.ai-destination {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  border-radius: 14px;
+  background: var(--soft);
+  padding: 13px;
+  font-size: 14px;
+}
+.ai-destination svg {
+  color: var(--primary);
+}
+.modal .ai-review p {
+  font-size: 14px;
+  line-height: 1.55;
+  margin: 0;
+}
+.modal .ai-destination p {
+  margin-top: 5px;
+  color: var(--ink);
+}
+.ai-review figure {
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg);
+  text-align: center;
+}
+.ai-review img {
+  width: 100%;
+  max-height: 46dvh;
+  object-fit: contain;
+  display: block;
+}
+.ai-review figcaption {
+  padding-top: 8px;
+  font-size: 13px;
+}
+.ai-review label,
+.ed-preferences label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 550;
+}
+.modal .ai-review input[type='checkbox'],
+.modal .ed-preferences input[type='checkbox'] {
+  width: 19px;
+  height: 19px;
+  margin: 0;
+  padding: 0;
+  flex-shrink: 0;
+}
+.modal .ai-review p.ai-alert {
+  color: var(--red);
+}
+.modal .ai-review-actions .btn {
+  min-height: 45px;
+  white-space: normal;
+}
+.modal .ai-review-actions .btn:disabled {
+  cursor: not-allowed;
+}
+.modal .ai-review-actions .primary {
+  flex: 2;
+}
+.modal .ed-preferences summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--primary);
+  min-height: 36px;
+}
+@media (max-width: 650px) {
+  .ed-desktop-help {
+    display: none;
+  }
+}
+@media (max-width: 374px) {
+  .modal .ai-review-actions {
+    flex-direction: column-reverse;
+  }
+  .ed-photo-actions .ed-link {
+    font-size: 12px;
+  }
+}

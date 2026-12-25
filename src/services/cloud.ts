@@ -2,6 +2,7 @@ import { createClient, type AuthChangeEvent, type SupabaseClient, type User } fr
 import { z } from 'zod'
 import { corrections, mistakes, type Library, type Profile, type Question } from '../types'
 import { imageDimensions } from './image'
+import { reconcile, type SyncOptions } from './syncMerge'
 
 const endpoint = import.meta.env?.VITE_SUPABASE_URL?.trim() ?? ''
 const key = import.meta.env?.VITE_SUPABASE_ANON_KEY?.trim() ?? ''
@@ -91,6 +92,16 @@ export async function register(email: string, password: string): Promise<User | 
   return session?.user ?? null
 }
 
+export async function resendVerification(email: string) {
+  checked(
+    await client().auth.resend({
+      type: 'signup',
+      email: email.trim(),
+      options: { emailRedirectTo: redirectUrl() },
+    }),
+  )
+}
+
 export async function resetPassword(email: string) {
   checked(await client().auth.resetPasswordForEmail(email.trim(), { redirectTo: redirectUrl() }))
 }
@@ -126,6 +137,9 @@ const prefs = z.object({
   exam: z.boolean(),
   vocabulary: z.boolean(),
   collapse: z.boolean(),
+  terminology: z.boolean().optional(),
+  alternatives: z.boolean().optional(),
+  prevention: z.boolean().optional(),
 })
 const course = z.object({
   id: text,
@@ -197,6 +211,8 @@ const questionSchema = z.object({
   outdated: z.boolean().optional(),
   categoryReview: z.enum(['accepted', 'rejected', 'edited']).optional(),
   pendingCourseIds: strings.optional(),
+  pendingRecognition: z.boolean().optional(),
+  teacherComments: text.optional(),
   course,
   createdAt: time,
   favorite: z.boolean(),
@@ -232,6 +248,8 @@ const questionSchema = z.object({
       summary: text,
       examAnswer: text,
       hints: strings,
+      alternatives: strings.optional(),
+      checklist: strings.optional(),
       vocabulary: strings,
     })
     .optional(),
@@ -288,7 +306,7 @@ function mediaFields(q: Question) {
 // Cache only references known to match immutable in-memory question objects.
 // Timestamp equality alone does not prove the image is the same on two devices.
 const verifiedMedia = new WeakMap<Question, Media>()
-type Revision = { user_id: string; updated_at: string; payload: unknown; media: Media }
+type Revision = { revision?: number; user_id: string; updated_at: string; payload: unknown; media: Media }
 type QuestionRow = Revision & { id: string; deleted: boolean }
 const newer = (a: string, b: string) => Date.parse(a) > Date.parse(b)
 
@@ -402,7 +420,11 @@ function mediaStore(db: SupabaseClient, userId: string) {
   return { send, read, collect }
 }
 
-export async function syncLibrary(userId: string, library: Library): Promise<Library> {
+export async function syncLibrary(
+  userId: string,
+  library: Library,
+  options: SyncOptions = {},
+): Promise<Library> {
   checkOwner(userId, library)
   const db = client()
   if ((await currentUser())?.id !== userId) throw new Error('Account changed before sync')
@@ -410,14 +432,28 @@ export async function syncLibrary(userId: string, library: Library): Promise<Lib
   let remote = await snapshot(db, userId)
   let pushed = false
 
-  if (!remote.profile || newer(library.profileUpdatedAt, remote.profile.updated_at)) {
-    const { avatar } = library.profile
+  const readProfile = async (row: Revision): Promise<Profile> => ({
+    ...profileSchema.parse(row.payload),
+    avatar: await media.read(row.media.avatar, library.profile.avatar),
+  })
+  const pending = remote.profile
+    ? await reconcile(
+        library.profile,
+        library.profileUpdatedAt,
+        remote.profile.updated_at,
+        () => readProfile(remote.profile!),
+        options,
+      )
+    : { value: library.profile, at: library.profileUpdatedAt }
+  if (!remote.profile || newer(pending.at, remote.profile.updated_at)) {
+    const { avatar } = pending.value
     checked(
       await db.from('profiles').upsert(
         {
           user_id: userId,
-          updated_at: library.profileUpdatedAt,
-          payload: profileSchema.parse(library.profile),
+          updated_at: pending.at,
+          ...(remote.profile?.revision ? { revision: remote.profile.revision } : {}),
+          payload: profileSchema.parse(pending.value),
           media: await media.send({ avatar }, remote.profile?.media),
         },
         { onConflict: 'user_id' },
@@ -433,55 +469,8 @@ export async function syncLibrary(userId: string, library: Library): Promise<Lib
     }
   }
   const local = new Map(library.questions.map((q) => [q.id, q]))
-  for (const q of local.values()) {
-    const prior = remote.rows.get(q.id)
-    if (library.deleted[q.id] || prior?.deleted) continue
-    if (prior && !newer(q.updatedAt, prior.updated_at)) {
-      // A second device may have added an independent retry while offline.
-      // Send only missing attempts. The DB merges them into its current row,
-      // keeping the latest answer, status, timestamps and image references.
-      if (!q.retries.length) continue
-      const winner = questionSchema.parse(prior.payload)
-      const known = new Set(winner.retries.map((r) => r.id))
-      const additional = q.retries.filter((r) => !known.has(r.id))
-      if (additional.length) {
-        changes.push({
-          ...prior,
-          payload: questionSchema.parse({ ...winner, retries: [...winner.retries, ...additional] }),
-        })
-      }
-      continue
-    }
-    changes.push({
-      user_id: userId,
-      id: q.id,
-      updated_at: q.updatedAt,
-      deleted: false,
-      payload: questionSchema.parse(q),
-      media: await media.send(mediaFields(q), prior?.media),
-    })
-  }
-  for (let i = 0; i < changes.length; i += 50) {
-    checked(await db.from('questions').upsert(changes.slice(i, i + 50), { onConflict: 'user_id,id' }))
-    pushed = true
-  }
-
-  // PostgreSQL may have rejected a stale concurrent write. Read the winners.
-  if (pushed) remote = await snapshot(db, userId)
-  const p = remote.profile
-  if (!p || p.user_id !== userId) throw new Error('Missing profile')
-  const profile: Profile = {
-    ...profileSchema.parse(p.payload),
-    avatar: await media.read(p.media.avatar, library.profile.avatar),
-  }
-  const questions: Question[] = []
-  const deleted: Record<string, string> = {}
-  for (const row of remote.rows.values()) {
+  async function readQuestion(row: QuestionRow): Promise<Question> {
     const updatedAt = time.parse(row.updated_at)
-    if (row.deleted) {
-      deleted[row.id] = updatedAt
-      continue
-    }
     const previous = local.get(row.id)
     const verified = previous && verifiedMedia.get(previous)
     const priorImages = previous && mediaFields(previous)
@@ -506,7 +495,64 @@ export async function syncLibrary(userId: string, library: Library): Promise<Lib
       photos,
     }
     verifiedMedia.set(question, row.media)
-    questions.push(question)
+    return question
+  }
+  for (const item of local.values()) {
+    const prior = remote.rows.get(item.id)
+    if (library.deleted[item.id] || prior?.deleted) continue
+    const { value: q, at } = prior
+      ? await reconcile(item, item.updatedAt, prior.updated_at, () => readQuestion(prior), options)
+      : { value: item, at: item.updatedAt }
+    if (prior && !newer(at, prior.updated_at)) {
+      // A second device may have added an independent retry while offline.
+      // Send only missing attempts. The DB merges them into its current row,
+      // keeping the latest answer, status, timestamps and image references.
+      if (!q.retries.length) continue
+      const winner = questionSchema.parse(prior.payload)
+      const known = new Set(winner.retries.map((r) => r.id))
+      const additional = q.retries.filter((r) => !known.has(r.id))
+      if (additional.length) {
+        changes.push({
+          ...prior,
+          payload: questionSchema.parse({ ...winner, retries: [...winner.retries, ...additional] }),
+        })
+      }
+      continue
+    }
+    changes.push({
+      user_id: userId,
+      id: q.id,
+      updated_at: at,
+      ...(prior?.revision ? { revision: prior.revision } : {}),
+      deleted: false,
+      payload: questionSchema.parse(q),
+      media: await media.send(mediaFields(q), prior?.media),
+    })
+  }
+  for (let i = 0; i < changes.length; i += 50) {
+    // PostgREST uses one column list for a bulk upsert. Keep unversioned
+    // inserts and tombstones separate from compare-and-swap updates.
+    const page = changes.slice(i, i + 50)
+    for (const rows of [page.filter((r) => r.revision), page.filter((r) => !r.revision)]) {
+      if (rows.length) checked(await db.from('questions').upsert(rows, { onConflict: 'user_id,id' }))
+    }
+    pushed = true
+  }
+
+  // PostgreSQL may have rejected a stale concurrent write. Read the winners.
+  if (pushed) remote = await snapshot(db, userId)
+  const p = remote.profile
+  if (!p || p.user_id !== userId) throw new Error('Missing profile')
+  const profile = await readProfile(p)
+  const questions: Question[] = []
+  const deleted: Record<string, string> = {}
+  for (const row of remote.rows.values()) {
+    const updatedAt = time.parse(row.updated_at)
+    if (row.deleted) {
+      deleted[row.id] = updatedAt
+      continue
+    }
+    questions.push(await readQuestion(row))
   }
   // Do not replace a local record with an incomplete remote snapshot.
   for (const id of [...local.keys(), ...Object.keys(library.deleted)]) {

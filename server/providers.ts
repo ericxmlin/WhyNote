@@ -48,7 +48,7 @@ const envSchema = z.object({
   SUPABASE_ANON_KEY: z.string().trim().min(1),
   AI_BASE_URL: address.default('https://api.openai.com/v1'),
   AI_API_KEY: z.string().trim().min(1),
-  AI_MODEL: z.string().trim().min(1).default('gpt-4.1-mini'),
+  AI_MODEL: z.string().trim().min(1).default('gpt-5.4-mini'),
   PORT: z.coerce.number().int().min(1).max(65535).default(8787),
   AI_ALLOWED_ORIGINS: list.pipe(
     z
@@ -72,6 +72,31 @@ export function readConfig(raw: NodeJS.ProcessEnv) {
 }
 export type Config = ReturnType<typeof readConfig>
 
+export function chatPayload(
+  { action, system, data, images }: ModelTask,
+  model: string,
+  instructionRole: 'developer' | 'system' = 'system',
+) {
+  const content: object[] = [{ type: 'text', text: data }]
+  images.forEach(({ image, role }, i) => {
+    content.push({ type: 'text', text: 'Photo ' + (i + 1) + ' (' + role + ')' })
+    content.push({ type: 'image_url', image_url: { url: image, detail: 'high' } })
+  })
+  return {
+    model,
+    store: false,
+    messages: [
+      { role: instructionRole, content: system },
+      { role: 'user', content },
+    ],
+    response_format: {
+      type: 'json_schema',
+      json_schema: { name: 'whybook_' + action, strict: true, schema: responseSchemas[action] },
+    },
+    max_completion_tokens: action === 'recognize' ? 4096 : 8192,
+  }
+}
+
 // OpenAI-compatible Chat Completions. Model credentials never cross the app boundary.
 export function services(config: Config): Services {
   const authHeaders = (token: string) => ({
@@ -93,30 +118,13 @@ export function services(config: Config): Services {
       if (!account.success || account.data.is_anonymous) throw new ApiError(401, 'auth')
       return account.data.id
     },
-    async generate({ action, system, images, data }, signal) {
-      const content: object[] = [{ type: 'text', text: data }]
-      images.forEach(({ image, role }, i) => {
-        content.push({ type: 'text', text: 'Photo ' + (i + 1) + ' (' + role + ')' })
-        content.push({ type: 'image_url', image_url: { url: image, detail: 'high' } })
-      })
+    async generate(task, signal) {
       const request: RequestInit = {
         method: 'POST',
         redirect: 'error',
         signal,
         headers: { Authorization: 'Bearer ' + config.AI_API_KEY, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: config.AI_MODEL,
-          store: false,
-          messages: [
-            { role: 'system', content: system },
-            { role: 'user', content },
-          ],
-          response_format: {
-            type: 'json_schema',
-            json_schema: { name: 'whybook_' + action, strict: true, schema: responseSchemas[action] },
-          },
-          max_completion_tokens: action === 'recognize' ? 4096 : 8192,
-        }),
+        body: JSON.stringify(chatPayload(task, config.AI_MODEL)),
       }
       const url = config.AI_BASE_URL + '/chat/completions'
       let response = await fetch(url, request)

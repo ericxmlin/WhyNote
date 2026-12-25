@@ -40,7 +40,7 @@ def package():
             raise SystemExit(f"Refusing to bundle {rel}")
 
     DOWNLOADS.mkdir(exist_ok=True)
-    archive = DOWNLOADS / "WhyBook-v1.0.zip"
+    archive = DOWNLOADS / "WhyBook-v1.1.zip"
     with ZipFile(archive, "w", compression=ZIP_DEFLATED, compresslevel=8) as output:
         for path in files:
             output.write(path, Path("whybook") / path.relative_to(ROOT))

@@ -9,6 +9,9 @@ export type Prefs = {
   exam: boolean
   vocabulary: boolean
   collapse: boolean
+  terminology?: boolean
+  alternatives?: boolean
+  prevention?: boolean
 }
 export type Course = {
   id: string
@@ -39,6 +42,8 @@ export type Solution = {
   summary: string
   examAnswer: string
   hints: string[]
+  alternatives?: string[]
+  checklist?: string[]
   vocabulary: string[]
 }
 export type Question = {
@@ -49,6 +54,7 @@ export type Question = {
   updatedAt: string
   favorite: boolean
   demo: boolean
+  pendingRecognition?: boolean
   pendingCourseIds?: string[]
   title: string
   body: string
@@ -60,6 +66,7 @@ export type Question = {
   type: string
   difficulty: number
   vocabulary: string[]
+  teacherComments?: string
   diagram: string
   uncertain: string[]
   original: string
@@ -103,6 +110,7 @@ export type ScanResult = Pick<
   | 'type'
   | 'difficulty'
   | 'vocabulary'
+  | 'teacherComments'
   | 'diagram'
   | 'uncertain'
   | 'concepts'
@@ -120,6 +128,9 @@ export const mistakes = [
   'Conceptual Error',
   'Calculation Error',
   'Formula Misuse',
+  'Formula Misapplication',
+  'Unit Error',
+  'Misreading the Question',
   'Sign Error',
   'Misread Question',
   'Missing Condition',

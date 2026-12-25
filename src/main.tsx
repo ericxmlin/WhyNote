@@ -20,8 +20,20 @@ import {
 import './style.css'
 import './views.css'
 import { translate } from './locales'
-import { boot, draft, favorite, newQuestion, remove, saveProfile, saveQuestion, useLibrary } from './library'
+import { backupEdit, clearEdits, readEdit, type EditBackup } from './services/editDraft'
+import {
+  uid,
+  boot,
+  draft,
+  favorite,
+  newQuestion,
+  remove,
+  saveProfile,
+  saveQuestion,
+  useLibrary,
+} from './library'
 import { accessToken, cloudEnabled } from './services/cloud'
+import { disconnect, personalAI, usePersonalAI } from './services/personal'
 import { aiEnabled, diagnose, recognize, solve } from './services/ai'
 import { courseName, systems, systemName } from './curricula'
 import { Home } from './screens/Home'
@@ -31,7 +43,7 @@ import { Profile, type SetupMode } from './screens/Profile'
 import { Editor } from './screens/Editor'
 import { Detail } from './screens/Detail'
 import { Scan } from './screens/Scan'
-import { Auth } from './screens/Auth'
+import { Auth, GuestImportPrompt } from './screens/Auth'
 import { Confirm, Modal } from './components/UI'
 import type { Course, Images, Library, Question } from './types'
 
@@ -39,14 +51,14 @@ const pages = { home: House, book: BookOpen, favorites: Bookmark, profile: UserR
 type Tab = keyof typeof pages
 type Add = 'camera' | 'album' | 'text'
 type Overlay = SetupMode | 'system' | 'add' | 'attach' | 'discard' | 'auth' | 'new' | 'success'
-type EditState = { initial: Question; editing: boolean; revision?: number }
-const onSolve = async (q: Question, signal: AbortSignal) => solve(q, (await accessToken()) || '', signal)
-const onDiagnose = async (q: Question, signal: AbortSignal) =>
-  diagnose(q, (await accessToken()) || '', signal)
+type EditState = { initial: Question; editing: boolean; revision?: number; basedOn?: string }
+const managedToken = async () => (personalAI() ? '' : (await accessToken()) || '')
+const onSolve = async (q: Question, signal: AbortSignal) => solve(q, await managedToken(), signal)
+const onDiagnose = async (q: Question, signal: AbortSignal) => diagnose(q, await managedToken(), signal)
 const toTop = () => window.scrollTo(0, 0)
 
 function Shell({ lib }: { lib: Library }) {
-  const { user, id, recovery, localError, sync } = useLibrary()
+  const { user, id, recovery, localError, sync, offerImport } = useLibrary()
   const p = lib.profile
   const t = translate(p.lang)
   const { t: tr } = useTranslation()
@@ -57,18 +69,21 @@ function Shell({ lib }: { lib: Library }) {
   const [revision, bump] = useState(0)
   const [active, setActive] = useState<string>()
   const [overlay, show] = useState<Overlay>()
+  const [recoverEdit, recover] = useState<EditBackup>()
   const [editor, setEditor] = useState<EditState>()
   const [camera, scan] = useState<'camera' | 'album'>()
   const [toast, message] = useState('')
   const [deletion, confirmDelete] = useState<{ ids: string[]; done: () => void }>()
-  const addRequest = useRef<{ via: Add; course?: Course }>({ via: 'text' })
+  const addRequest = useRef<{ via: Add; course?: Course; file?: File }>({ via: 'text' })
   const attached = useRef<Question | undefined>(undefined)
   const scroll = useRef(0)
   const initialized = useRef(false)
   const current = lib.questions.find((q) => q.id === active)
   const sorted = [...lib.questions].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   const qs = sorted.filter((q) => p.active === 'all' || p.active === q.course.system)
-  const hasAI = !!user && aiEnabled && cloudEnabled
+  const personal = usePersonalAI()
+  const hasAI = personal ? !personal.failed : !!user && aiEnabled && cloudEnabled
+  useEffect(() => () => disconnect(), [id])
   const close = () => show(undefined)
   const time = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   function notify(s: string) {
@@ -78,14 +93,14 @@ function Shell({ lib }: { lib: Library }) {
   }
   const failed = () => notify(t('Save failed. Check device storage.'))
   useEffect(() => {
-    if (initialized.current || recovery || (user && sync !== 'synced')) return
+    if (initialized.current || recovery || offerImport || (user && sync !== 'synced')) return
     initialized.current = true
     if (
       !p.ready &&
       (import.meta.env.VITE_MODE === 'live' || Capacitor.isNativePlatform() || location.hash === '#setup')
     )
       show('onboard')
-  }, [user, sync, p.ready, recovery])
+  }, [user, sync, p.ready, recovery, offerImport])
   useEffect(() => {
     document.documentElement.dataset.contrast = p.prefs.contrast ? 'high' : 'normal'
   }, [p.prefs.contrast])
@@ -154,8 +169,8 @@ function Shell({ lib }: { lib: Library }) {
   function star(q: Question) {
     void favorite([q.id]).catch(failed)
   }
-  function start(via: Add, course?: Course, overwrite = false) {
-    addRequest.current = { via, course }
+  function start(via: Add, course?: Course, overwrite = false, file?: File) {
+    addRequest.current = { via, course, file }
     if (lib.draft && !overwrite) {
       show('new')
       return
@@ -167,6 +182,63 @@ function Shell({ lib }: { lib: Library }) {
       toTop()
     } else scan(via)
   }
+  useEffect(() => {
+    if (editor || current || camera || overlay || deletion || recovery) return
+    function available() {
+      return !document.querySelector('dialog[open],.st-box,.scan-overlay')
+    }
+    function paste(e: ClipboardEvent) {
+      if (
+        !available() ||
+        (e.target instanceof HTMLElement && e.target.closest('input,textarea,[contenteditable]'))
+      )
+        return
+      const file = Array.from(e.clipboardData?.files || []).find((f) => f.type.startsWith('image/'))
+      if (file) {
+        e.preventDefault()
+        start('album', undefined, false, file)
+      }
+    }
+    function drag(e: DragEvent) {
+      if (!e.dataTransfer?.types.includes('Files') || !available()) return
+      e.preventDefault()
+      if (e.type === 'drop') {
+        const file = Array.from(e.dataTransfer.files).find((f) => f.type.startsWith('image/'))
+        if (file) start('album', undefined, false, file)
+        else notify(t('Choose a JPEG, PNG, or WebP image.'))
+      }
+    }
+    function keyboard(e: KeyboardEvent) {
+      if (
+        !available() ||
+        e.repeat ||
+        e.altKey ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.shiftKey ||
+        !(e.target instanceof HTMLElement) ||
+        e.target.closest('input,textarea,select,[contenteditable]')
+      )
+        return
+      if (e.key === '/') {
+        e.preventDefault()
+        navigate('book')
+        requestAnimationFrame(() =>
+          document.querySelector<HTMLInputElement>('.book input[type=search]')?.focus(),
+        )
+      }
+    }
+    window.addEventListener('paste', paste)
+    window.addEventListener('dragover', drag)
+    window.addEventListener('drop', drag)
+    window.addEventListener('keydown', keyboard)
+    return () => {
+      window.removeEventListener('paste', paste)
+      window.removeEventListener('dragover', drag)
+      window.removeEventListener('drop', drag)
+      window.removeEventListener('keydown', keyboard)
+    }
+  })
   function resume() {
     if (lib.draft) {
       close()
@@ -175,9 +247,11 @@ function Shell({ lib }: { lib: Library }) {
     }
   }
   function keep(q: Question) {
-    void draft(q).catch(failed)
+    if (editor?.editing) void backupEdit(q, editor.basedOn || editor.initial.updatedAt).catch(failed)
+    else void draft(q).catch(failed)
   }
   function attach(images: Images) {
+    addRequest.current.file = undefined
     scan(undefined)
     const old = attached.current
     const base = old || newQuestion(id, p, addRequest.current.course)
@@ -188,8 +262,13 @@ function Shell({ lib }: { lib: Library }) {
         : { ...images, primaryRole: base.primaryRole || 'combined' }),
       outdated: base.diagnosis || base.solution ? true : base.outdated,
     }
-    if (!editor?.editing) keep(q)
-    setEditor({ initial: q, editing: !!editor?.editing, revision: (editor?.revision || 0) + 1 })
+    keep(q)
+    setEditor({
+      initial: q,
+      basedOn: editor?.basedOn,
+      editing: !!editor?.editing,
+      revision: (editor?.revision || 0) + 1,
+    })
     toTop()
   }
   function navBtn(key: Tab) {
@@ -225,11 +304,23 @@ function Shell({ lib }: { lib: Library }) {
       .catch(failed)
   }
   const onSave = async (q: Question) => {
+    const changed =
+      editor?.editing &&
+      editor.basedOn &&
+      editor.basedOn !== lib.questions.find((item) => item.id === q.id)?.updatedAt
+    const source = q.id
+    if (changed) q = { ...q, id: uid() }
     await saveQuestion(q)
+    if (editor?.editing) await clearEdits(id, [source]).catch(failed)
     setEditor(undefined)
     setActive(q.id)
     toTop()
-    if (editor?.editing) notify(t('Changes saved'))
+    if (editor?.editing)
+      notify(
+        changed
+          ? t('The saved question changed. Your edit was saved as a separate copy.')
+          : t('Changes saved'),
+      )
     else {
       scroll.current = 0
       if (q.diagnosis || q.solution) notify(t('Saved to Notebook'))
@@ -342,8 +433,13 @@ function Shell({ lib }: { lib: Library }) {
           key={current.id}
           q={current}
           {...{ t, back, hasAI, notify, onSolve, onDiagnose }}
-          edit={() => {
-            setEditor({ initial: current, editing: true })
+          edit={async () => {
+            const stored = await readEdit(current).catch(() => undefined)
+            if (stored) {
+              recover(stored)
+              return
+            }
+            setEditor({ initial: current, basedOn: current.updatedAt, editing: true })
             toTop()
           }}
           remove={() => confirmDelete({ ids: [current.id], done: back })}
@@ -351,14 +447,54 @@ function Shell({ lib }: { lib: Library }) {
           save={saveQuestion}
         />
       )}
+      {recoverEdit && current?.id === recoverEdit.question.id && (
+        <Modal t={t} title={t('Resume unsaved changes?')} onClose={() => recover(undefined)}>
+          <p>
+            {recoverEdit.basedOn === current.updatedAt
+              ? t('This device has an unfinished edit. The saved question is unchanged.')
+              : t(
+                  'This question changed on another device. Saving the recovered edit will create a separate copy.',
+                )}
+          </p>
+          <footer className="actions">
+            <button
+              className="btn"
+              onClick={async () => {
+                await clearEdits(id, [current.id])
+                recover(undefined)
+                setEditor({ initial: current, basedOn: current.updatedAt, editing: true })
+                toTop()
+              }}
+            >
+              {t('Discard edits')}
+            </button>
+            <button
+              className="btn primary"
+              onClick={() => {
+                setEditor({
+                  initial: recoverEdit.question,
+                  basedOn: recoverEdit.basedOn,
+                  editing: true,
+                  revision: 1,
+                })
+                recover(undefined)
+                toTop()
+              }}
+            >
+              {t('Resume edit')}
+            </button>
+          </footer>
+        </Modal>
+      )}
       {editor && (
         <Editor
           key={editor.initial.id + '-' + editor.revision}
           {...editor}
           profile={p}
           {...{ t, hasAI, onSolve, onDiagnose, onSave }}
-          onRecognize={async (q, signal) => recognize(q, p.courses, (await accessToken()) || '', signal)}
+          onRecognize={async (q, signal) => recognize(q, p.courses, await managedToken(), signal)}
           onClose={() => {
+            if (editor.editing) void clearEdits(id, [editor.initial.id]).catch(failed)
             setEditor(undefined)
             toTop()
           }}
@@ -373,7 +509,18 @@ function Shell({ lib }: { lib: Library }) {
           }}
         />
       )}
-      {camera && <Scan mode={camera} t={t} onClose={() => scan(undefined)} onConfirm={attach} />}
+      {camera && (
+        <Scan
+          mode={camera}
+          file={attached.current ? undefined : addRequest.current.file}
+          t={t}
+          onClose={() => {
+            addRequest.current.file = undefined
+            scan(undefined)
+          }}
+          onConfirm={attach}
+        />
+      )}
       {overlay === 'onboard' || overlay === 'courses' || overlay === 'prefs' ? (
         <Setup
           profile={p}
@@ -448,7 +595,9 @@ function Shell({ lib }: { lib: Library }) {
               className="btn danger-text"
               onClick={() =>
                 draft()
-                  .then(() => start(addRequest.current.via, addRequest.current.course, true))
+                  .then(() =>
+                    start(addRequest.current.via, addRequest.current.course, true, addRequest.current.file),
+                  )
                   .catch(failed)
               }
             >
@@ -505,6 +654,14 @@ function Shell({ lib }: { lib: Library }) {
           run={deleteNow}
         />
       )}
+      {user &&
+        offerImport &&
+        sync === 'synced' &&
+        !recovery &&
+        !overlay &&
+        !editor &&
+        !camera &&
+        !current && <GuestImportPrompt t={t} />}
       {(overlay === 'auth' || recovery) && (
         <Auth
           t={t}

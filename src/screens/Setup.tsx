@@ -131,7 +131,10 @@ function VersionPicker({ course, set, t }: { course: Course; set: (value: string
 
 function Preferences({ t, value, set }: { t: T; value: Prefs; set: (prefs: Prefs) => void }) {
   const flags = [
-    ['inScope', t('Use curriculum-appropriate methods')],
+    ['inScope', t('Explain within my grade level')],
+    ['terminology', t('Use course-specific terminology')],
+    ['alternatives', t('Show alternative solutions')],
+    ['prevention', t('Include prevention tips')],
     ['exam', t('Show exam-style responses')],
     ['vocabulary', t('Highlight key concepts')],
     ['collapse', t('Hide answers by default')],
@@ -150,9 +153,9 @@ function Preferences({ t, value, set }: { t: T; value: Prefs; set: (prefs: Prefs
             >
               {
                 {
-                  quick: t('Quick Answer'),
-                  detailed: t('Detailed Explanation'),
-                  guided: t('Guided Learning'),
+                  quick: t('Quick Explanation'),
+                  detailed: t('Step-by-Step'),
+                  guided: t('Socratic Tutor'),
                 }[mode]
               }
             </button>
@@ -170,7 +173,12 @@ function Preferences({ t, value, set }: { t: T; value: Prefs; set: (prefs: Prefs
       </div>
       <div className="st-switches">
         {flags.map(([key, label]) => (
-          <Toggle key={key} label={label} checked={value[key]} change={(v) => set({ ...value, [key]: v })} />
+          <Toggle
+            key={key}
+            label={label}
+            checked={value[key] ?? key !== 'alternatives'}
+            change={(v) => set({ ...value, [key]: v })}
+          />
         ))}
       </div>
     </>

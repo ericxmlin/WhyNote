@@ -34,7 +34,9 @@ import {
   versionName,
   versions,
 } from '../curricula'
-import { aiError } from '../services/ai'
+import { aiError, approvePhotos, getAIInfo } from '../services/ai'
+import { AIReview, hasUnclearText, needsClarification, photosOf, processed, roles } from './AIReview'
+import { Scan } from './Scan'
 import {
   mistakes,
   corrections,
@@ -80,13 +82,6 @@ const sources = [
   'AP Practice',
   'Other',
 ]
-const roles: Record<PhotoRole, string> = {
-  combined: 'Question and work',
-  question: 'Question',
-  working: 'My work',
-  answer: 'My answer',
-  reference: 'Reference answer',
-}
 export function reasonLabel(value: string, t: T) {
   return t(value)
 }
@@ -96,8 +91,6 @@ export function sourceLabel(value: string, t: T) {
 
 const unique = (values: string[]) => Array.from(new Set(values.filter(Boolean)))
 const lines = (values: string[]) => values.map((s) => s.trim()).filter(Boolean)
-const privacy =
-  'Remove full names, school names, student IDs and exam candidate numbers first. Cloud sync also stores the original photos.'
 function CheckText({ text }: { text: string }) {
   if (!text.includes('$') && !/\\[([]/.test(text)) return null
   return (
@@ -125,28 +118,37 @@ export function SolutionControls({
           value={prefs.mode}
           onChange={(e) => changePrefs({ mode: e.target.value as Prefs['mode'] })}
         >
-          <option value="quick">{t('Quick Answer')}</option>
-          <option value="detailed">{t('Detailed Explanation')}</option>
-          <option value="guided">{t('Guided Learning')}</option>
+          <option value="quick">{t('Quick Explanation')}</option>
+          <option value="detailed">{t('Step-by-Step')}</option>
+          <option value="guided">{t('Socratic Tutor')}</option>
         </select>
       </label>
-      <p className="ed-note">
-        <ShieldCheck size={18} />
-        <span>
-          {t(
-            'A third-party AI service will receive all processed photos, your course and learning preferences, the question, your work, and any answers.',
-          )}{' '}
-          {t(privacy)}
-        </span>
-      </p>
+      <details className="ed-preferences">
+        <summary>
+          {t('Explanation preferences')}
+          <ChevronDown size={17} />
+        </summary>
+        {(
+          [
+            ['collapse', t('Hide answers by default')],
+            ['terminology', t('Use course-specific terminology')],
+            ['inScope', t('Explain within my grade level')],
+            ['alternatives', t('Show alternative solutions')],
+            ['prevention', t('Include prevention tips')],
+          ] as const
+        ).map(([key, label]) => (
+          <label key={key}>
+            <input
+              type="checkbox"
+              checked={prefs[key] ?? key !== 'alternatives'}
+              onChange={(e) => changePrefs({ [key]: e.target.checked })}
+            />
+            {label}
+          </label>
+        ))}
+      </details>
     </>
   )
-}
-
-function photosOf(q: Question): Photo[] {
-  return q.original || q.enhanced
-    ? [{ original: q.original, enhanced: q.enhanced, role: q.primaryRole || 'combined' }, ...q.photos]
-    : q.photos
 }
 
 export function Editor({
@@ -165,8 +167,10 @@ export function Editor({
   onDiagnose,
   onRecognize,
 }: EditorProps) {
-  const [q, setQ] = useState(initial)
+  const [q, setQ] = useState(scan ? { ...initial, pendingRecognition: true } : initial)
   const [reading, setReading] = useState(scan)
+  const [previous, setPrevious] = useState<Question>()
+  const [imageEdit, setImageEdit] = useState<File | string>()
   const [photoIndex, setPhotoIndex] = useState(Math.max(0, photosOf(initial).length - 1))
   const [showOriginal, setShowOriginal] = useState(false)
   const [busy, setBusy] = useState<RequestKind | 'save' | ''>('')
@@ -202,11 +206,11 @@ export function Editor({
     q.diagram ||
     q.topic
   )
-  const needsReview =
-    !!lines(q.uncertain).length ||
-    [q.body, q.myWork, q.answer, q.myAnswer, q.diagram, ...q.options].some((s) => s.includes('[?]'))
+  const needsReview = hasUnclearText(q)
   const optional = t('Optional')
   const canUseAI = hasAI && !q.demo
+  const canRead = canUseAI && getAIInfo().images
+  const missingImage = photos.some((p) => !processed(p))
   const actionNames = {
     recognize: t('Read Photos'),
     diagnose: t('Analyze My Mistake'),
@@ -225,12 +229,14 @@ export function Editor({
     if (affectsAnalysis && (q.solution || q.diagnosis)) next.outdated = true
     setError('')
     setQ(next)
-    if (!editing) onDraft(next)
+    onDraft(next)
   }
 
-  function updatePhotos(images: Photo[]) {
+  function updatePhotos(images: Photo[], index = photoIndex) {
     const [first, ...others] = images
-    setPhotoIndex(Math.max(0, Math.min(photoIndex, images.length - 1)))
+    setPhotoIndex(Math.max(0, Math.min(index, images.length - 1)))
+    setShowOriginal(false)
+    setPrevious(undefined)
     update(
       {
         original: first?.original ?? '',
@@ -266,35 +272,56 @@ export function Editor({
     controller.current?.abort()
     setBusy('')
   }
+  function addImage(file?: File) {
+    if (!file || busy || imageEdit || consent) return
+    if (photos.length >= 5) return setError(t('Up to five photos per question.'))
+    setImageEdit(file)
+  }
   useEffect(() => {
+    function paste(e: ClipboardEvent) {
+      if (e.defaultPrevented || document.querySelector('dialog[open], .scan-overlay')) return
+      const file = Array.from(e.clipboardData?.files ?? []).find((item) => item.type.startsWith('image/'))
+      if (!file) return
+      e.preventDefault()
+      addImage(file)
+    }
     function escape(e: KeyboardEvent) {
       if (
-        e.key !== 'Escape' ||
         e.defaultPrevented ||
         e.isComposing ||
         consent ||
         document.querySelector('dialog[open], .scan-overlay')
       )
         return
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault()
+        if (!busy && validate()) void save(prepared())
+        return
+      }
+      if (e.key !== 'Escape') return
       e.preventDefault()
       if (busy && busy !== 'save') cancel()
       else back()
     }
     window.addEventListener('keydown', escape)
-    return () => window.removeEventListener('keydown', escape)
+    window.addEventListener('paste', paste)
+    return () => {
+      window.removeEventListener('keydown', escape)
+      window.removeEventListener('paste', paste)
+    }
   })
 
-  function validate() {
+  function validate(forAI = false) {
     if (
       !q.body.trim() &&
       !q.diagram.trim() &&
-      !photos.some((p) => p.role === 'question' || p.role === 'combined')
+      (forAI ? !photos.some((p) => p.role === 'question' || p.role === 'combined') : !photos.length)
     ) {
       setError(t('Enter the question or choose a photo that contains it.'))
       bodyRef.current?.focus()
       return false
     }
-    if (q.pendingCourseIds) {
+    if (forAI && q.pendingCourseIds) {
       setError(t('Choose the course first.'))
       courseRef.current?.focus()
       return false
@@ -345,9 +372,14 @@ export function Editor({
     }
   }
   function ask(kind: RequestKind) {
-    if (busy || !canUseAI || (kind !== 'recognize' && !validate())) return
-    if (kind !== 'recognize' && needsReview) {
-      setError(t('Check every uncertain symbol and clear the review notice before using AI.'))
+    if (busy || !canUseAI || (kind !== 'recognize' && !validate(true))) return
+    if (kind === 'recognize' && (!canRead || missingImage)) return
+    if (kind !== 'recognize' && (needsReview || q.pendingRecognition)) {
+      setError(
+        needsReview
+          ? t('Check every uncertain symbol and clear the review notice before using AI.')
+          : t('Confirm the recognized text before requesting an analysis.'),
+      )
       reviewRef.current?.scrollIntoView({ block: 'center' })
       return
     }
@@ -364,9 +396,11 @@ export function Editor({
     const found = Object.fromEntries(
       Object.entries(fields).filter(([, value]) => (Array.isArray(value) ? value.length : !!value)),
     )
+    setPrevious(q)
     update(
       {
         ...found,
+        pendingRecognition: true,
         uncertain: fields.uncertain,
         course: match ?? course,
         prefs: match?.prefs ?? (match && match.id !== course.id ? profile.prefs : q.prefs),
@@ -379,7 +413,7 @@ export function Editor({
     requestAnimationFrame(() => reviewRef.current?.scrollIntoView({ block: 'center' }))
   }
 
-  async function run(kind: RequestKind) {
+  async function run(kind: RequestKind, includePhotos: boolean) {
     if (busy || !canUseAI) return
     setConsent(undefined)
     const request = new AbortController()
@@ -387,17 +421,19 @@ export function Editor({
     setBusy(kind)
     try {
       if (kind === 'recognize') {
-        const result = await onRecognize(q, request.signal)
+        if (!includePhotos || !canRead || missingImage) return
+        const result = await onRecognize(approvePhotos(q), request.signal)
         if (!request.signal.aborted) applyRecognition(result)
         return
       }
       const record = prepared()
+      const payload = includePhotos ? approvePhotos(record) : record
       const result =
         kind === 'diagnose'
-          ? await onDiagnose(record, request.signal)
+          ? await onDiagnose(payload, request.signal)
           : {
-              solution: await onSolve(record, request.signal),
-              diagnosis: record.outdated ? undefined : record.diagnosis,
+              solution: await onSolve(payload, request.signal),
+              diagnosis: record.outdated || needsClarification(record) ? undefined : record.diagnosis,
             }
       if (request.signal.aborted) return
       // Keep a teacher's reference and a student's original submission independent
@@ -463,8 +499,18 @@ export function Editor({
   }
   const heading = editing ? t('Edit Question') : photos.length ? t('Review Question') : t('New Question')
   return (
-    <div className="ed-root">
-      <header className="ed-top">
+    <div
+      className="ed-root"
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('Files')) e.preventDefault()
+      }}
+      onDrop={(e) => {
+        if (e.defaultPrevented || !e.dataTransfer.files.length) return
+        e.preventDefault()
+        if (!document.querySelector('dialog[open], .scan-overlay')) addImage(e.dataTransfer.files[0])
+      }}
+    >
+      <header inert={!!imageEdit} className="ed-top">
         <div className="ed-heading">
           <button className="icon-btn" aria-label={t('Back')} onClick={back} disabled={!!busy}>
             <ArrowLeft size={22} />
@@ -484,7 +530,7 @@ export function Editor({
           </button>
         </div>
       </header>
-      <fieldset disabled={!!busy} className="ed-body">
+      <fieldset inert={!!imageEdit} disabled={!!busy} className="ed-body">
         {q.outdated && (
           <div className="ed-note ed-warning" role="status">
             <CircleAlert size={18} />
@@ -499,13 +545,26 @@ export function Editor({
             />
             <div className="ed-photo-actions">
               <div className="ed-segment">
-                <button aria-pressed={showOriginal} onClick={() => setShowOriginal(true)}>
+                <button
+                  aria-pressed={!!photo.original && (showOriginal || !photo.enhanced)}
+                  disabled={!photo.original}
+                  onClick={() => setShowOriginal(true)}
+                >
                   {t('Original')}
                 </button>
-                <button aria-pressed={!showOriginal} onClick={() => setShowOriginal(false)}>
+                <button
+                  aria-pressed={!!photo.enhanced && (!showOriginal || !photo.original)}
+                  disabled={!photo.enhanced}
+                  onClick={() => setShowOriginal(false)}
+                >
                   {t('Enhanced')}
                 </button>
               </div>
+              {photo.original && (
+                <button className="ed-link" onClick={() => setImageEdit(photo.original)}>
+                  {t('Reprocess')}
+                </button>
+              )}
               <button
                 className="icon-btn"
                 aria-label={t('Remove photo')}
@@ -555,8 +614,8 @@ export function Editor({
                   ))}
                 </select>
               </label>
-              {canUseAI && (
-                <button className="btn soft" onClick={() => ask('recognize')}>
+              {canRead && (
+                <button className="btn soft" disabled={missingImage} onClick={() => ask('recognize')}>
                   <ScanText size={17} />
                   {actionNames.recognize}
                 </button>
@@ -567,25 +626,78 @@ export function Editor({
                 {t('Photo recognition is off. Keep the photos or add the text below.')}
               </p>
             )}
+            {canUseAI && !canRead && (
+              <p className="ed-help ed-photo-info">
+                {t(
+                  'This model accepts text only. Type your question and work below, or choose an image model in AI Settings.',
+                )}
+              </p>
+            )}
+            {missingImage && (
+              <p className="ed-help ed-photo-info" role="alert">
+                {t(
+                  'Reprocess the following photos before sharing images with AI. You can still save your work or analyze text only.',
+                )}{' '}
+                {photos
+                  .map((p, i) => (!processed(p) ? '#' + (i + 1) : ''))
+                  .filter(Boolean)
+                  .join(', ')}
+              </p>
+            )}
           </section>
         )}
         <div ref={reviewRef} className="ed-review" role="status">
-          {reading && (
+          {q.pendingRecognition && (
             <div className="ed-note">
               <CircleCheck size={18} />
-              <span>
+              <div>
                 {t('Check the text and your steps against the photos. Correct any errors before continuing.')}
-                {[reading.suggestedCurriculum, reading.suggestedCourse, reading.suggestedGrade].some(
-                  Boolean,
-                ) && (
-                  <strong>
-                    {t('Suggested placement')} ·{' '}
-                    {[reading.suggestedCurriculum, reading.suggestedCourse, reading.suggestedGrade]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </strong>
-                )}
-              </span>
+                {reading &&
+                  [reading.suggestedCurriculum, reading.suggestedCourse, reading.suggestedGrade].some(
+                    Boolean,
+                  ) && (
+                    <strong>
+                      {t('Suggested placement')} ·{' '}
+                      {[reading.suggestedCurriculum, reading.suggestedCourse, reading.suggestedGrade]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </strong>
+                  )}
+                <div className="ed-chips">
+                  <button
+                    className="btn soft"
+                    disabled={needsReview}
+                    onClick={() => {
+                      update({ pendingRecognition: undefined })
+                      setPrevious(undefined)
+                      setReading(undefined)
+                    }}
+                  >
+                    <Check size={16} />
+                    {t('Confirm text')}
+                  </button>
+                  {previous && (
+                    <button
+                      className="ed-link"
+                      onClick={() => {
+                        if (
+                          !window.confirm(
+                            t('Restore the version from before recognition? This will discard later edits.'),
+                          )
+                        )
+                          return
+                        setQ(previous)
+                        onDraft(previous)
+                        setPrevious(undefined)
+                        setReading(undefined)
+                        setError('')
+                      }}
+                    >
+                      {t('Undo recognition')}
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
           )}
           {needsReview && (
@@ -651,6 +763,11 @@ export function Editor({
             <CheckText text={q.body} />
           </div>
           <p className="ed-help">{t('Use $x^2$ to format math.')}</p>
+          {!photos.length && (
+            <p className="ed-help ed-desktop-help">
+              {t('Drop a photo here or paste a screenshot. Press Ctrl+S or ⌘S to save.')}
+            </p>
+          )}
           <details className="ed-extra" open={!!(q.options.length || q.diagram)}>
             <summary>
               {t('Answer choices and diagrams')}
@@ -705,7 +822,10 @@ export function Editor({
             </label>
             <CheckText text={q.myAnswer} />
           </div>
-          <details className="ed-extra" open={!!q.answer && q.answerSource !== 'demo'}>
+          <details
+            className="ed-extra"
+            open={!!q.teacherComments || (!!q.answer && q.answerSource !== 'demo')}
+          >
             <summary>
               <BookOpenCheck size={17} />
               {t('Answer key')}
@@ -728,6 +848,18 @@ export function Editor({
               />
             </label>
             <CheckText text={q.answer} />
+            <label className="ed-field">
+              {t('Teacher comments')}
+              <textarea
+                aria-label={t('Teacher comments')}
+                value={q.teacherComments ?? ''}
+                rows={2}
+                maxLength={5000}
+                placeholder={optional}
+                onChange={(e) => update({ teacherComments: e.target.value }, true)}
+              />
+            </label>
+            <CheckText text={q.teacherComments || ''} />
             <p className="ed-help">
               {t('To attach a solution, add a photo above and choose Reference answer.')}
             </p>
@@ -935,7 +1067,10 @@ export function Editor({
                 aria-label={t('Mistake category')}
                 value={q.mistake}
                 onChange={(e) =>
-                  update({ mistake: e.target.value, categoryReview: e.target.value ? 'edited' : 'rejected' })
+                  update({
+                    mistake: e.target.value,
+                    categoryReview: e.target.value ? 'edited' : 'rejected',
+                  })
                 }
               >
                 {options(mistakes, q.mistake)}
@@ -980,7 +1115,7 @@ export function Editor({
           </p>
         )}
       </fieldset>
-      <footer className="ed-bottom">
+      <footer inert={!!imageEdit} className="ed-bottom">
         {error && (
           <div className="ed-error" role="alert">
             <CircleAlert size={17} />
@@ -1032,13 +1167,6 @@ export function Editor({
           <div className="ed-stack">
             {consent === 'recognize' ? (
               <>
-                <p className="ed-note">
-                  <ShieldCheck size={18} />
-                  <span>
-                    {t('A third-party AI service will receive all processed photos and your course details.')}{' '}
-                    {t(privacy)}
-                  </span>
-                </p>
                 <p>
                   {hasContent
                     ? t('Recognized details may replace text you entered. Check every field before saving.')
@@ -1075,15 +1203,36 @@ export function Editor({
               </>
             )}
           </div>
-          <footer className="actions">
-            <button className="btn" onClick={() => setConsent(undefined)}>
-              {t('Cancel')}
-            </button>
-            <button className="btn primary" onClick={() => run(consent)}>
-              {t('Agree and Continue')}
-            </button>
-          </footer>
+          <AIReview
+            q={q}
+            t={t}
+            recognize={consent === 'recognize'}
+            cancel={() => setConsent(undefined)}
+            submit={(include) => run(consent, include)}
+            button={t('Agree and Continue')}
+          />
         </Modal>
+      )}
+      {imageEdit && (
+        <Scan
+          mode="album"
+          t={t}
+          onClose={() => setImageEdit(undefined)}
+          file={typeof imageEdit === 'string' ? undefined : imageEdit}
+          original={typeof imageEdit === 'string' ? imageEdit : undefined}
+          onConfirm={(images) => {
+            setImageEdit(undefined)
+            if (typeof imageEdit === 'string') {
+              updatePhotos(photos.map((p, i) => (i === photoIndex ? { ...p, ...images } : p)))
+            } else if (photos.length < 5) {
+              updatePhotos(
+                [...photos, { ...images, role: photos.length ? 'working' : 'combined' }],
+                photos.length,
+              )
+            }
+            window.scrollTo(0, 0)
+          }}
+        />
       )}
     </div>
   )

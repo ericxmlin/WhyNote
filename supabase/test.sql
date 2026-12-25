@@ -64,6 +64,28 @@ begin
 end;
 $$;
 
+-- A concurrent update after a snapshot invalidates optimistic writes to
+-- both profiles and questions, even when a device supplies a later date.
+do $$
+declare
+  prior bigint;
+begin
+  select revision into prior from public.questions;
+  if prior <> 2 then raise exception 'Unexpected initial revision'; end if;
+  begin
+    update public.questions set revision = prior - 1, updated_at = now() + interval '1 day',
+      payload = payload || '{"title":"Unseen edit"}'::jsonb;
+    raise exception 'Concurrent question overwritten';
+  exception when serialization_failure then null; end;
+  select revision into prior from public.profiles;
+  update public.profiles set revision = prior, updated_at = now() + interval '5 seconds';
+  begin
+    update public.profiles set revision = prior, updated_at = now() + interval '1 day';
+    raise exception 'Concurrent profile overwritten';
+  exception when serialization_failure then null; end;
+end;
+$$;
+
 -- A stale device adds its independent retry without changing newer data.
 update public.questions set updated_at = now() - interval '1 hour',
   payload = payload || '{"title":"Stale","status":"Unreviewed",

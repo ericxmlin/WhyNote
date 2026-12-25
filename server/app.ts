@@ -13,7 +13,11 @@ export function checkRecognition(raw: unknown, input: Recognition): ScanResult {
   const parsed = recognitionOutput.safeParse(raw)
   if (!parsed.success) throw new ApiError(502, 'unavailable')
   const scan = parsed.data
-  if (![scan.body, scan.diagram, scan.myWork, scan.myAnswer, scan.answer].some((s) => s.trim()))
+  if (
+    ![scan.body, scan.diagram, scan.myWork, scan.myAnswer, scan.answer, scan.teacherComments || ''].some(
+      (s) => s.trim(),
+    )
+  )
     throw new ApiError(422, 'unreadable')
   if (unresolved(scan) && !scan.uncertain.some((s) => s.trim()))
     scan.uncertain = ['Check the symbols marked [?] against the photo.']
@@ -40,7 +44,7 @@ export function checkRecognition(raw: unknown, input: Recognition): ScanResult {
   return scan
 }
 
-function prepare(
+export function prepare(
   action: Action,
   input: unknown,
 ): { task: ModelTask | null; check: (result: unknown) => ScanResult | Solution | AnalysisResult } {
@@ -63,6 +67,7 @@ function prepare(
     }
     return { task: diagnosisTask(problem), check: (value) => checkAnalysis(value, problem) }
   }
+  if (unresolved(q.data)) return { task: null, check: () => clarification(q.data).solution }
   return { task: solutionTask(q.data), check: (value) => checkSolution(value, q.data) }
 }
 

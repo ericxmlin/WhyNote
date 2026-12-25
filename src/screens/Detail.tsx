@@ -32,7 +32,14 @@ import {
 import { MathText } from '../components/MathText'
 import { Modal, dateText } from '../components/UI'
 import { courseName, curriculumInfo, gradeName, systemName, typeName } from '../curricula'
-import { aiError } from '../services/ai'
+import { aiError, approvePhotos } from '../services/ai'
+import {
+  AIReview,
+  generatedAnswer,
+  hasUnclearText,
+  needsClarification,
+  photosOf as pictures,
+} from './AIReview'
 import {
   mistakes,
   corrections,
@@ -318,14 +325,6 @@ type Core = Pick<Props, 'q' | 't'>
 type DialogProps = Core & Pick<Props, 'save' | 'notify'> & { close: () => void }
 type Panel = 'retry' | 'note' | 'generate' | 'solve'
 type Update = (patch: Partial<Question>, message: string) => Promise<void>
-function pictures(q: Question) {
-  return [
-    ...(q.original || q.enhanced
-      ? [{ role: q.primaryRole || ('combined' as const), original: q.original, enhanced: q.enhanced }]
-      : []),
-    ...q.photos,
-  ]
-}
 function Gallery({ q, t, roles, retry = false }: Core & { roles: PhotoRole[]; retry?: boolean }) {
   const [raw, original] = useState(false)
   const images = pictures(q).filter((img) => roles.includes(img.role))
@@ -531,7 +530,8 @@ function Category({ q, t, update, busy }: Core & { update: Update; busy: boolean
 
 function Answer({ q, t, d, edit }: Core & Pick<Props, 'edit'> & { d?: Diagnosis }) {
   const s = q.solution
-  const answer = d?.correctAnswer || s?.final || q.answer
+  const generated = generatedAnswer(q)
+  const answer = needsClarification(q) ? '' : generated || q.answer
   const reference =
     q.answer && q.answer !== answer && (q.answerSource === 'manual' || q.answerSource === 'image')
   const states = {
@@ -551,7 +551,10 @@ function Answer({ q, t, d, edit }: Core & Pick<Props, 'edit'> & { d?: Diagnosis 
     incomplete_question: t('Add the missing parts of the question to continue.'),
   }
   const uncertain = d && !['mistake_identified', 'correct'].includes(d.analysisStatus)
-  const description = d?.evidence || d?.whyItHappened || (d ? explanations[d.analysisStatus] : s?.analysis)
+  const description =
+    d && needsClarification(q)
+      ? d.howToFix || explanations[d.analysisStatus]
+      : d?.evidence || d?.whyItHappened || (d ? explanations[d.analysisStatus] : s?.analysis)
   return (
     <>
       <div className={'dt-diagnosis-head' + (uncertain ? ' dt-caution' : '')}>
@@ -578,7 +581,7 @@ function Answer({ q, t, d, edit }: Core & Pick<Props, 'edit'> & { d?: Diagnosis 
         <div className="dt-correct">
           <h4>
             <CircleCheck size={21} />
-            {d?.correctAnswer || s?.final ? t('Correct Answer') : t('Reference Answer')}
+            {generated ? t('Correct Answer') : t('Reference Answer')}
           </h4>
           <MathText text={answer} />
         </div>
@@ -587,6 +590,12 @@ function Answer({ q, t, d, edit }: Core & Pick<Props, 'edit'> & { d?: Diagnosis 
         <div>
           <h4>{t('Your reference')}</h4>
           <MathText text={q.answer} />
+        </div>
+      )}
+      {q.teacherComments && (
+        <div>
+          <h4>{t('Teacher comments')}</h4>
+          <MathText text={q.teacherComments} />
         </div>
       )}
       <Gallery q={q} t={t} roles={['reference']} />
@@ -625,7 +634,7 @@ function Reasoning({ q, t, d }: Core & { d?: Diagnosis }) {
             <MathText text={d.howToFix} />
           </div>
         )}
-        {d?.takeaway && (
+        {q.prefs.prevention !== false && d?.takeaway && (
           <div className="dt-exam">
             <h4>{t('Remember Next Time')}</h4>
             <MathText text={d.takeaway} />
@@ -651,6 +660,25 @@ function Reasoning({ q, t, d }: Core & { d?: Diagnosis }) {
             takeaway={d?.takeaway}
           />
         )}
+        {q.prefs.alternatives && !!s?.alternatives?.length && (
+          <div>
+            <h4>{t('Alternative solutions')}</h4>
+            {s.alternatives.map((text, index) => (
+              <MathText text={text} key={index} />
+            ))}
+          </div>
+        )}
+        {q.prefs.prevention !== false && !!s?.checklist?.length && (
+          <div className="dt-exam">
+            <h4>{t('Next Time Checklist')}</h4>
+            {s.checklist.map((text, index) => (
+              <div className="dt-checkpoint" key={index}>
+                <Check size={18} aria-hidden />
+                <MathText text={text} />
+              </div>
+            ))}
+          </div>
+        )}
         {q.prefs.exam && s?.examAnswer && (
           <div className="dt-exam">
             <h4>{t('Exam-style response')}</h4>
@@ -673,8 +701,7 @@ function RetryDialog({ q, t, save, close, notify }: DialogProps) {
   const [error, fail] = useState(false)
   const hasEntry = !!(myWork.trim() || myAnswer.trim())
   const reference =
-    (!q.outdated && (q.diagnosis?.correctAnswer || q.solution?.final)) ||
-    (['manual', 'image'].includes(q.answerSource) ? q.answer : '')
+    (!q.outdated && generatedAnswer(q)) || (['manual', 'image'].includes(q.answerSource) ? q.answer : '')
   const cancel = () => {
     if (!busy && (!hasEntry || window.confirm(t('Discard this attempt?')))) close()
   }
@@ -823,19 +850,20 @@ function GenerateDialog({
     controller.current?.abort()
     close()
   }
-  async function generate() {
-    if (busy) return
+  async function generate(includePhotos: boolean) {
+    if (busy || hasUnclearText(q) || q.pendingRecognition || q.pendingCourseIds) return
     const request = new AbortController()
     controller.current = request
     const problem = { ...q, prefs }
     wait('request')
     fail('')
     try {
+      const payload = includePhotos ? approvePhotos(problem) : problem
       const result = diagnose
-        ? await onDiagnose(problem, request.signal)
+        ? await onDiagnose(payload, request.signal)
         : {
-            solution: await onSolve(problem, request.signal),
-            diagnosis: q.outdated ? undefined : q.diagnosis,
+            solution: await onSolve(payload, request.signal),
+            diagnosis: q.outdated || needsClarification(q) ? undefined : q.diagnosis,
           }
       if (request.signal.aborted) return
       wait('saving')
@@ -896,21 +924,23 @@ function GenerateDialog({
           {error}
         </p>
       )}
-      <footer className="actions">
-        <button className="btn" disabled={busy === 'saving'} onClick={cancel}>
-          {t('Cancel')}
-        </button>
-        <button className="btn primary" disabled={!!busy} onClick={generate}>
-          {busy ? (
+      <AIReview
+        q={q}
+        t={t}
+        busy={busy}
+        cancel={cancel}
+        submit={generate}
+        button={
+          busy ? (
             <>
               <LoaderCircle className="spinner" />
               {busy === 'saving' ? t('Saving…') : t('Analyzing…')}
             </>
           ) : (
             t('Agree and generate')
-          )}
-        </button>
-      </footer>
+          )
+        }
+      />
     </Modal>
   )
 }
@@ -935,7 +965,14 @@ export function Detail(props: Props) {
         : s
           ? t('AI Solution')
           : t('Question details')
-  const hasAnswer = !!(s || d || q.answer || pictures(q).some((img) => img.role === 'reference'))
+  const hasAnswer = !!(
+    s ||
+    d ||
+    q.answer ||
+    q.teacherComments ||
+    pictures(q).some((img) => img.role === 'reference')
+  )
+  const reviewFirst = hasUnclearText(q) || q.pendingRecognition || !!q.pendingCourseIds
   const hintList = s?.hints.filter(Boolean) || []
   useEffect(() => {
     function escape(e: KeyboardEvent) {
@@ -993,6 +1030,15 @@ export function Detail(props: Props) {
             )}
           </div>
           <QuestionText q={q} t={t} />
+          {reviewFirst && (
+            <div className="dt-warning">
+              <p>{t('Check the course and recognized text before requesting feedback.')}</p>
+              <button className="link dt-link" onClick={edit}>
+                <PenLine />
+                {t('Review text')}
+              </button>
+            </div>
+          )}
           {q.outdated && (
             <div className="dt-warning">
               <h4>
@@ -1004,181 +1050,185 @@ export function Detail(props: Props) {
           )}
           <YourWork q={q} t={t} d={expanded && !q.outdated ? d : undefined} />
         </section>
-        {hasAnswer &&
-          (expanded ? (
-            <section className="panel dt-card dt-diagnosis">
-              {q.outdated && <small>{t('Previous feedback · May be outdated')}</small>}
-              <Answer q={q} t={t} d={d} edit={edit} />
-            </section>
-          ) : (
-            <section className="panel dt-card">
-              {!q.outdated &&
-                hintList.slice(0, hintCount).map((text, i) => (
-                  <div className="dt-guidance" key={i}>
-                    <b>
-                      {t('Hint')} {i + 1}
-                    </b>
-                    <MathText text={text} />
-                  </div>
-                ))}
-              {!q.outdated && hintCount < hintList.length && (
-                <button className="link dt-link" onClick={() => hints(hintCount + 1)}>
-                  <Lightbulb />
-                  {hintCount ? t('Next hint') : t('Get a hint')}
+        <div className="dt-feedback-column">
+          {hasAnswer &&
+            (expanded ? (
+              <section className="panel dt-card dt-diagnosis">
+                {q.outdated && <small>{t('Previous feedback · May be outdated')}</small>}
+                <Answer q={q} t={t} d={d} edit={edit} />
+              </section>
+            ) : (
+              <section className="panel dt-card">
+                {!q.outdated &&
+                  hintList.slice(0, hintCount).map((text, i) => (
+                    <div className="dt-guidance" key={i}>
+                      <b>
+                        {t('Hint')} {i + 1}
+                      </b>
+                      <MathText text={text} />
+                    </div>
+                  ))}
+                {!q.outdated && hintCount < hintList.length && (
+                  <button className="link dt-link" onClick={() => hints(hintCount + 1)}>
+                    <Lightbulb />
+                    {hintCount ? t('Next hint') : t('Get a hint')}
+                  </button>
+                )}
+                <button className="btn soft" onClick={() => reveal(true)}>
+                  <Eye />
+                  {q.outdated ? t('Show previous feedback') : d ? t('Show analysis') : t('Show answer')}
+                </button>
+              </section>
+            ))}
+          <button className="btn primary dt-try" onClick={() => open('retry')}>
+            <RotateCw />
+            {t('Try Again')}
+          </button>
+          {expanded && (s || d) && !needsClarification(q) && <Reasoning q={q} t={t} d={d} />}
+          <section className="panel dt-card">
+            <div className="dt-buttons dt-tools">
+              <button className="link" onClick={edit} aria-label={t('Edit question')}>
+                <PenLine />
+                {t('Edit')}
+              </button>
+              <button className="link" onClick={() => open('note')}>
+                <NotebookPen />
+                {q.note ? t('Edit note') : t('Add Note')}
+              </button>
+              {!!copyable && (
+                <button
+                  className="link"
+                  onClick={() =>
+                    copyText(copyable)
+                      .then(() => notify(t('Question copied')))
+                      .catch(() => notify(t('Clipboard unavailable. Select the question text to copy.')))
+                  }
+                >
+                  <Copy />
+                  {t('Copy')}
                 </button>
               )}
-              <button className="btn soft" onClick={() => reveal(true)}>
-                <Eye />
-                {q.outdated ? t('Show previous feedback') : d ? t('Show analysis') : t('Show answer')}
-              </button>
-            </section>
-          ))}
-        <button className="btn primary dt-try" onClick={() => open('retry')}>
-          <RotateCw />
-          {t('Try Again')}
-        </button>
-        {expanded && (s || d) && <Reasoning q={q} t={t} d={d} />}
-        <section className="panel dt-card">
-          <div className="dt-buttons dt-tools">
-            <button className="link" onClick={edit} aria-label={t('Edit question')}>
-              <PenLine />
-              {t('Edit')}
-            </button>
-            <button className="link" onClick={() => open('note')}>
-              <NotebookPen />
-              {q.note ? t('Edit note') : t('Add Note')}
-            </button>
-            {!!copyable && (
-              <button
-                className="link"
-                onClick={() =>
-                  copyText(copyable)
-                    .then(() => notify(t('Question copied')))
-                    .catch(() => notify(t('Clipboard unavailable. Select the question text to copy.')))
+              {hasAnswer && expanded && (
+                <button className="link" onClick={() => reveal(false)}>
+                  <EyeOff />
+                  {t('Hide answer')}
+                </button>
+              )}
+            </div>
+            {q.note && (
+              <div className="dt-guidance">
+                <b>{t('My notes')}</b>
+                <MathText text={q.note} />
+              </div>
+            )}
+            <label className="field">
+              {t('Correction status')}
+              <select
+                aria-label={t('Correction status')}
+                value={q.status}
+                disabled={busy}
+                onChange={(e) =>
+                  update({ status: e.target.value as Question['status'] }, t('Status updated'))
                 }
               >
-                <Copy />
-                {t('Copy')}
-              </button>
-            )}
-            {hasAnswer && expanded && (
-              <button className="link" onClick={() => reveal(false)}>
-                <EyeOff />
-                {t('Hide answer')}
-              </button>
-            )}
-          </div>
-          {q.note && (
-            <div className="dt-guidance">
-              <b>{t('My notes')}</b>
-              <MathText text={q.note} />
-            </div>
-          )}
-          <label className="field">
-            {t('Correction status')}
-            <select
-              aria-label={t('Correction status')}
-              value={q.status}
-              disabled={busy}
-              onChange={(e) => update({ status: e.target.value as Question['status'] }, t('Status updated'))}
-            >
-              {corrections.map((state) => (
-                <option key={state} value={state}>
-                  {t(state)}
-                </option>
-              ))}
-            </select>
-          </label>
-          {(!d || (expanded && d.analysisStatus !== 'correct')) && !q.outdated && (
-            <Category q={q} t={t} update={update} busy={busy} />
-          )}
-          {hasAI && !q.demo && (
-            <div className="stack">
-              <button className="btn soft" onClick={() => open('generate')}>
-                <Sparkles />
-                {d ? t('Analyze again') : t('Analyze My Mistake')}
-              </button>
-              <button className="btn" onClick={() => open('solve')}>
-                <BookOpenCheck />
-                {s ? t('Regenerate solution') : t('Get Solution')}
-              </button>
-            </div>
-          )}
-          {!hasAI && !q.demo && !s && (
-            <p className="dt-muted">
-              {t('AI is unavailable here. You can add a reference answer or review your work on your own.')}
-            </p>
-          )}
-          {(s || d) && (
-            <p className="dt-muted">
-              {q.demo
-                ? t('This is a sample analysis of an original practice question.')
-                : t('AI feedback can contain mistakes. Check the reasoning before relying on it.')}
-            </p>
-          )}
-        </section>
-        <section className="panel dt-card">
-          {q.submission && (q.submission.myAnswer || q.submission.myWork) && (
-            <details>
-              <summary>
-                <BookOpenCheck size={17} />
-                {t('Original submission')}
-                <ChevronDown size={17} />
-              </summary>
-              <MathText text={[q.submission.myWork, q.submission.myAnswer].filter(Boolean).join('\n')} />
-            </details>
-          )}
-          <details>
-            <summary>
-              <History size={18} />
-              {t('Retry history')} · {q.retries.length}
-              <ChevronDown size={18} />
-            </summary>
-            {!q.retries.length && <p className="dt-muted">{t('Your next attempt will appear here.')}</p>}
-            {q.retries.map((r, i) => (
-              <div key={r.id} className="dt-attempt">
-                <div className="dt-head">
-                  <b>
-                    {t('Attempt')} {q.retries.length - i}
-                  </b>
-                  <small>{dateText(r.createdAt, t, true)}</small>
-                </div>
-                {r.myWork && <MathText text={r.myWork} />}
-                {r.myAnswer && (
-                  <div className="dt-option">
-                    <MathText text={r.myAnswer} />
-                  </div>
-                )}
-                {r.corrected && (
-                  <small>
-                    <CircleCheck size={14} /> {t('Marked corrected')}
-                  </small>
-                )}
-              </div>
-            ))}
-          </details>
-          {vocabulary.length > 0 && (
-            <details>
-              <summary>
-                <BookText size={17} />
-                {t('Key vocabulary')}
-                <ChevronDown size={17} />
-              </summary>
-              <div className="dt-terms">
-                {vocabulary.map((term) => (
-                  <span key={term}>
-                    <MathText text={term} />
-                  </span>
+                {corrections.map((state) => (
+                  <option key={state} value={state}>
+                    {t(state)}
+                  </option>
                 ))}
+              </select>
+            </label>
+            {(!d || (expanded && d.analysisStatus !== 'correct')) && !q.outdated && (
+              <Category q={q} t={t} update={update} busy={busy} />
+            )}
+            {hasAI && !q.demo && !reviewFirst && (
+              <div className="stack">
+                <button className="btn soft" onClick={() => open('generate')}>
+                  <Sparkles />
+                  {d ? t('Analyze again') : t('Analyze My Mistake')}
+                </button>
+                <button className="btn" onClick={() => open('solve')}>
+                  <BookOpenCheck />
+                  {s ? t('Regenerate solution') : t('Get Solution')}
+                </button>
               </div>
+            )}
+            {!hasAI && !q.demo && !s && (
+              <p className="dt-muted">
+                {t('AI is unavailable here. You can add a reference answer or review your work on your own.')}
+              </p>
+            )}
+            {(s || d) && (
+              <p className="dt-muted">
+                {q.demo
+                  ? t('This is a sample analysis of an original practice question.')
+                  : t('AI feedback can contain mistakes. Check the reasoning before relying on it.')}
+              </p>
+            )}
+          </section>
+          <section className="panel dt-card">
+            {q.submission && (q.submission.myAnswer || q.submission.myWork) && (
+              <details>
+                <summary>
+                  <BookOpenCheck size={17} />
+                  {t('Original submission')}
+                  <ChevronDown size={17} />
+                </summary>
+                <MathText text={[q.submission.myWork, q.submission.myAnswer].filter(Boolean).join('\n')} />
+              </details>
+            )}
+            <details>
+              <summary>
+                <History size={18} />
+                {t('Retry history')} · {q.retries.length}
+                <ChevronDown size={18} />
+              </summary>
+              {!q.retries.length && <p className="dt-muted">{t('Your next attempt will appear here.')}</p>}
+              {q.retries.map((r, i) => (
+                <div key={r.id} className="dt-attempt">
+                  <div className="dt-head">
+                    <b>
+                      {t('Attempt')} {q.retries.length - i}
+                    </b>
+                    <small>{dateText(r.createdAt, t, true)}</small>
+                  </div>
+                  {r.myWork && <MathText text={r.myWork} />}
+                  {r.myAnswer && (
+                    <div className="dt-option">
+                      <MathText text={r.myAnswer} />
+                    </div>
+                  )}
+                  {r.corrected && (
+                    <small>
+                      <CircleCheck size={14} /> {t('Marked corrected')}
+                    </small>
+                  )}
+                </div>
+              ))}
             </details>
-          )}
-        </section>
-        <RecordDetails q={q} t={t} />
-        <button className="dt-remove" onClick={remove}>
-          <Trash2 size={16} />
-          {t('Delete question')}
-        </button>
+            {vocabulary.length > 0 && (
+              <details>
+                <summary>
+                  <BookText size={17} />
+                  {t('Key vocabulary')}
+                  <ChevronDown size={17} />
+                </summary>
+                <div className="dt-terms">
+                  {vocabulary.map((term) => (
+                    <span key={term}>
+                      <MathText text={term} />
+                    </span>
+                  ))}
+                </div>
+              </details>
+            )}
+          </section>
+          <RecordDetails q={q} t={t} />
+          <button className="dt-remove" onClick={remove}>
+            <Trash2 size={16} />
+            {t('Delete question')}
+          </button>
+        </div>
       </main>
       {panel === 'retry' && <RetryDialog {...common} />}
       {panel === 'note' && <NoteDialog {...common} />}

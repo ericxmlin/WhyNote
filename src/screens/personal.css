@@ -1,0 +1,58 @@
+.personal-ai {
+  overflow-wrap: anywhere;
+}
+.ai-state {
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: var(--soft);
+  color: var(--primary);
+  border-radius: 16px;
+}
+.ai-state strong,
+.ai-state small {
+  display: block;
+}
+.ai-state strong {
+  color: var(--ink);
+}
+.ai-key {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.ai-key input {
+  flex: 1;
+}
+.ai-key button {
+  flex: none;
+}
+.personal-ai summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+}
+.personal-ai a:not(.btn) {
+  color: var(--primary);
+  text-decoration: underline;
+}
+.personal-ai details p {
+  margin-top: 6px;
+}
+.personal-ai .actions {
+  flex-wrap: wrap;
+}
+.personal-ai .actions button.btn {
+  flex: 1 0 auto;
+  max-width: 100%;
+  white-space: normal;
+}
+.personal-ai .danger-text {
+  color: var(--red);
+}
+.personal-ai h3 {
+  font-size: 16px;
+  margin-bottom: 3px;
+}

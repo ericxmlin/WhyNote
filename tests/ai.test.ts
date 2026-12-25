@@ -7,7 +7,7 @@ import { checkRecognition, createApp } from '../server/app'
 import { services, readConfig, type Services } from '../server/providers'
 import { solveInput, validImage } from '../server/schemas'
 import { solutionTask } from '../server/prompts'
-import { problemData } from '../src/services/ai'
+import { approvePhotos, problemData } from '../src/services/ai'
 import { catalog, samples } from '../src/curricula'
 import type { ScanResult } from '../src/types'
 
@@ -72,18 +72,20 @@ function post(url: string, body: unknown, auth = 'Bearer session', from = origin
 }
 
 test('allowlist excludes unredacted originals, identity, old submissions and personal notes', () => {
-  const problem = problemData({
-    ...q,
-    original: 'sensitive',
-    enhanced: png,
-    note: 'sensitive',
-    photos: [{ role: 'reference', original: 'sensitive', enhanced: png }],
-    submission: { myWork: 'sensitive', myAnswer: 'sensitive' },
-    myWork: 'confirmed work',
-    myAnswer: 'confirmed answer',
-    answer: 'sensitive',
-    source: 'sensitive',
-  })
+  const problem = problemData(
+    approvePhotos({
+      ...q,
+      original: 'sensitive',
+      enhanced: png,
+      note: 'sensitive',
+      photos: [{ role: 'reference', original: 'sensitive', enhanced: png }],
+      submission: { myWork: 'sensitive', myAnswer: 'sensitive' },
+      myWork: 'confirmed work',
+      myAnswer: 'confirmed answer',
+      answer: 'sensitive',
+      source: 'sensitive',
+    }),
+  )
   const payload = JSON.stringify(problem)
   assert(!payload.includes('sensitive'))
   assert(!payload.includes(accountId))

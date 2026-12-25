@@ -1,4 +1,6 @@
 import { asset } from '../assets'
+import { AISettings } from './AISettings'
+import { usePersonalAI } from '../services/personal'
 import { useState } from 'react'
 import {
   BookOpen,
@@ -18,7 +20,7 @@ import {
 import { Confirm, Modal } from '../components/UI'
 import { fileToImage } from '../services/image'
 import { cloudEnabled, deleteAccount, signOut } from '../services/cloud'
-import { forgetAccount, migrate, remove, saveProfile, sync, useLibrary } from '../library'
+import { forgetAccount, migrate, remove, resolveConflict, saveProfile, sync, useLibrary } from '../library'
 import type { Library, T } from '../types'
 
 // The old demo saved only three indexes. Its problems differ from the nine full samples.
@@ -56,7 +58,7 @@ function PreviousDemo() {
 }
 
 export type SetupMode = 'courses' | 'prefs' | 'onboard'
-type Panel = 'edit' | 'theme' | 'privacy' | 'samples' | 'signout' | 'delete' | 'import'
+type Panel = 'conflict' | 'ai' | 'edit' | 'theme' | 'privacy' | 'samples' | 'signout' | 'delete' | 'import'
 type Props = {
   lib: Library
   t: T
@@ -66,7 +68,8 @@ type Props = {
   notify: (s: string) => void
 }
 export function Profile({ lib, t, name, setup, login, notify }: Props) {
-  const { user, sync: status } = useLibrary()
+  const { user, sync: status, conflict } = useLibrary()
+  const personal = usePersonalAI()
   const p = lib.profile
   const [panel, show] = useState<Panel>()
   const [nickname, setName] = useState(p.nickname)
@@ -105,6 +108,7 @@ export function Profile({ lib, t, name, setup, login, notify }: Props) {
       <ChevronRight size={17} />
     </button>
   )
+  const keepOffline = !!lib.draft || status !== 'synced'
   const confirmations = {
     samples: [
       t('Remove sample questions'),
@@ -115,11 +119,15 @@ export function Profile({ lib, t, name, setup, login, notify }: Props) {
     ],
     signout: [
       t('Sign out'),
-      t('This clears your local account cache and draft. Save drafts and finish syncing first.'),
+      keepOffline
+        ? t(
+            'This device will keep a private account cache for your draft or pending edits. Sign back in to finish syncing.',
+          )
+        : t('This clears your local account cache. Your cloud data stays in your account.'),
       async () => {
         if (user) {
           await signOut()
-          await forgetAccount(user.id)
+          if (!keepOffline) await forgetAccount(user.id)
         }
       },
     ],
@@ -174,6 +182,12 @@ export function Profile({ lib, t, name, setup, login, notify }: Props) {
           () => setup('courses'),
           p.courses.length + (p.courses.length === 1 ? t(' course') : t(' courses')),
         )}
+        {row(
+          Sparkles,
+          t('AI Settings'),
+          () => show('ai'),
+          personal?.failed ? t('Connection failed') : personal ? t('Connected') : '',
+        )}
         {row(Sparkles, t('AI preferences'), () => setup('prefs'))}
         {row(Moon, t('Appearance'), () => show('theme'), choices.find(([key]) => key === p.theme)?.[1])}
       </section>
@@ -192,6 +206,7 @@ export function Profile({ lib, t, name, setup, login, notify }: Props) {
                   error: t('Retry sync'),
                 }[status],
               )}
+              {conflict && row(Cloud, t('Review conflicting edits'), () => show('conflict'))}
               {row(CloudUpload, t('Import guest questions'), () => show('import'))}
               {row(LogOut, t('Sign out'), () => show('signout'))}
               {row(UserRoundX, t('Delete account'), () => show('delete'), '', true)}
@@ -202,11 +217,41 @@ export function Profile({ lib, t, name, setup, login, notify }: Props) {
         ) : (
           row(UserRound, t('Sign In'), login, t('Local mode'))
         )}
-        {row(ShieldCheck, t('Data & privacy'), () => show('privacy'))}
+        {row(ShieldCheck, t('Privacy & Data'), () => show('privacy'))}
         {examples.length > 0 &&
           row(Trash2, t('Remove sample questions'), () => show('samples'), String(examples.length), true)}
       </section>
-      <small className="about">{t('WhyBook · V1.0 MVP')}</small>
+      <small className="about">{t('WhyBook · V1.1')}</small>
+      {panel === 'conflict' && conflict && (
+        <Modal title={t('Review conflicting edits')} t={t} onClose={hide}>
+          <div className="stack" style={{ overflowWrap: 'anywhere' }}>
+            <strong>{conflict.title || t('Untitled question')}</strong>
+            <p>{t('Two devices edited the same fields. Choose which version to keep for these fields.')}</p>
+            <p>{conflict.groups.join(', ')}</p>
+            <small>
+              {t('Other changes and all retry attempts will be merged. Close this window to decide later.')}
+            </small>
+            {(['local', 'cloud'] as const).map((side, i) => (
+              <div key={side} className="stack">
+                <small>
+                  {new Date(side === 'local' ? conflict.local : conflict.remote).toLocaleString('en-US')}
+                </small>
+                {conflict.previews[i] && <p>{conflict.previews[i]}</p>}
+                <button
+                  className="btn"
+                  disabled={status === 'syncing'}
+                  onClick={() => {
+                    hide()
+                    void resolveConflict(conflict, side)
+                  }}
+                >
+                  {side === 'local' ? t('Keep edits from this device') : t('Keep edits from the cloud')}
+                </button>
+              </div>
+            ))}
+          </div>
+        </Modal>
+      )}
       {panel === 'edit' && (
         <Modal t={t} title={t('Edit profile')} onClose={hide}>
           <form
@@ -277,29 +322,72 @@ export function Profile({ lib, t, name, setup, login, notify }: Props) {
           </div>
         </Modal>
       )}
+      {panel === 'ai' && (
+        <AISettings
+          t={t}
+          close={hide}
+          preferences={() => {
+            hide()
+            setup('prefs')
+          }}
+        />
+      )}
       {panel === 'privacy' && (
-        <Modal t={t} title={t('Data & privacy')} onClose={hide}>
-          <div className="stack">
-            <p>
+        <Modal t={t} title={t('Privacy & Data')} onClose={hide}>
+          <div className="stack personal-ai">
+            <section>
+              <h3>{t('On this device')}</h3>
+              <p>
+                {t(
+                  'Guest questions, photos, work, notes, attempts, drafts, and preferences stay in this browser or app. Private browsing and clearing site data can erase records. Avoid shared devices.',
+                )}
+              </p>
+            </section>
+            <section>
+              <h3>{t('When you sign in')}</h3>
+              <p>
+                {t(
+                  'Account sync stores your profile, questions, original and processed photos, work, feedback, notes, favorites, attempts, and preferences in private cloud storage. Drafts stay local. Copying guest questions is optional.',
+                )}
+              </p>
+            </section>
+            <section>
+              <h3>{t('Before you take a photo')}</h3>
+              <p>
+                {t(
+                  'Cover names, schools, student IDs, and exam numbers before capture. Cropping preserves the original. Check every processed image before sharing it.',
+                )}
+              </p>
+            </section>
+            <section>
+              <h3>{t('AI requests')}</h3>
+              <p>
+                {t(
+                  'Your gateway and provider receive only the current task after confirmation. This can include processed photos you approve, the question, your steps, reference answer, course details, and explanation preferences. Personal notes and unrelated questions are excluded. Provider retention policies apply.',
+                )}
+              </p>
+            </section>
+            <section>
+              <h3>{t('Access keys')}</h3>
+              <p>
+                {t(
+                  'Issue a temporary key on your own gateway. This tab keeps it in memory until you disconnect or reload. It is never saved in your notebook or sent to Supabase. The gateway opens it only to process a request.',
+                )}
+              </p>
+            </section>
+            <section>
+              <h3>{t('Delete your data')}</h3>
+              <p>
+                {t(
+                  'Use Notebook to delete questions. Clear site data to erase all local copies, including guest records. This will not erase your cloud account. To delete your account and cloud records, sign in and select Delete account in Profile.',
+                )}
+              </p>
+            </section>
+            <small>
               {t(
-                'Guest data is stored in this browser or app. Clearing data, uninstalling, or using private browsing can erase entries. Avoid personal details on shared devices.',
+                'If you are under 18, talk to a parent or guardian before using WhyBook. Follow the age requirements of your provider. Check AI results carefully. WhyBook is independent of the College Board. Sample questions are original and course labels have not been verified against annual frameworks.',
               )}
-            </p>
-            <p>
-              {t(
-                'Cover full names, schools, student IDs, and exam numbers before capture. Signed-in accounts sync original and processed photos, answers, notes and settings to private cloud storage. Cropping preserves the original.',
-              )}
-            </p>
-            <p>
-              {t(
-                'AI requests share question images, your work, reference answers, course details, and preferences with a third-party model. If you are under 18, review these terms with a parent or guardian. Check AI results before relying on them.',
-              )}
-            </p>
-            <p>
-              {t(
-                'WhyBook is independent of the College Board. Sample questions are original. Topic labels have not been verified against annual course frameworks.',
-              )}
-            </p>
+            </small>
           </div>
         </Modal>
       )}

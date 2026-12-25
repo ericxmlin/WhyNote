@@ -1,7 +1,7 @@
 {
   "name": "whybook",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -19,6 +19,7 @@
     "native": "node scripts/native.mjs",
     "capacitor:sync:after": "node scripts/native.mjs",
     "test:browser": "node tests/app.browser.mjs && node tests/courses.browser.mjs && node tests/image.browser.mjs",
+    "test:personal": "node tests/connection.browser.mjs && node tests/learning.browser.mjs",
     "test:db": "node tests/database.mjs",
     "offline": "node scripts/standalone.mjs",
     "test:offline": "node tests/offline.mjs",

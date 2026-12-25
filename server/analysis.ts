@@ -13,16 +13,23 @@ export function checkSolution(raw: unknown, input: Problem): Solution {
   const solution = result.data
   if (!input.prefs.vocabulary) solution.vocabulary = []
   if (!input.prefs.exam) solution.examAnswer = ''
+  if (!input.prefs.alternatives && solution.alternatives) solution.alternatives = []
+  if (input.prefs.prevention === false && solution.checklist) solution.checklist = []
   if (input.prefs.mode === 'guided' && !solution.hints.some((h) => h.trim())) invalidProvider()
   return solution
 }
 
 export function unresolved(
-  q: Pick<Problem, 'body' | 'diagram' | 'options' | 'myAnswer' | 'myWork' | 'answer' | 'uncertain'>,
+  q: Pick<
+    Problem,
+    'body' | 'diagram' | 'options' | 'myAnswer' | 'myWork' | 'answer' | 'uncertain' | 'teacherComments'
+  >,
 ) {
   return (
     q.uncertain.some((s) => s.trim()) ||
-    [q.body, q.diagram, ...q.options, q.myAnswer, q.myWork, q.answer].some((s) => s.includes('[?]'))
+    [q.body, q.diagram, ...q.options, q.myAnswer, q.myWork, q.answer, q.teacherComments || ''].some((s) =>
+      s.includes('[?]'),
+    )
   )
 }
 

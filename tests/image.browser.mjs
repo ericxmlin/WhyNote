@@ -211,12 +211,54 @@ async function gallery() {
   await page.close()
 }
 
+async function desktopImport() {
+  const page = await launch({ viewport: { width: 1280, height: 840 } })
+  await page.locator('.recent-question').first().click()
+  const left = await page.locator('.dt-question').boundingBox()
+  const right = await page.locator('.dt-diagnosis').boundingBox()
+  assert.ok(left.x + left.width <= right.x, 'The question and analysis should appear side by side')
+  await button(page, 'Back').click()
+  await button(page, 'Enter Manually').click()
+  const editor = page.locator('.ed-root')
+  const photo = await worksheet(page)
+  await editor.evaluate((container, data) => {
+    const items = new DataTransfer()
+    items.items.add(
+      new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], 'clip.png', { type: 'image/png' }),
+    )
+    container.dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData: items, bubbles: true, cancelable: true }),
+    )
+  }, photo.buffer.toString('base64'))
+  const scan = page.locator('.scan-sheet')
+  await button(scan, 'Confirm image').click()
+  const image = editor.locator('.ed-photo > img')
+  await button(editor, 'Original').click()
+  const original = await image.getAttribute('src')
+  await button(editor, 'Reprocess').click()
+  await button(scan, 'Rotate').click()
+  await button(scan, 'Confirm image').click()
+  await scan.waitFor({ state: 'hidden' })
+  assert.equal(await button(editor, 'Enhanced').getAttribute('aria-pressed'), 'true')
+  assert.ok((await image.getAttribute('src')) !== original)
+  await button(editor, 'Original').click()
+  assert.ok((await image.getAttribute('src')) === original, 'Reprocessing must preserve the original')
+  await editor.getByLabel('Photo role').selectOption('working')
+  await page.setViewportSize({ width: 320, height: 568 })
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
+  await page.keyboard.press('Control+s')
+  await button(page, 'View details').click()
+  await page.locator('.dt-question img').waitFor()
+  await page.close()
+}
+
 try {
   await camera()
   await gallery()
+  await desktopImport()
   assert.deepEqual(failures, [])
   console.log(
-    'Image workflow passed: mock camera, permissions, validation, crop, rotation, filters, two photo roles, offline editing, full screen and persistent original and enhanced images.',
+    'Image workflow passed: mock camera, permissions, validation, crop, rotation, filters, multiple photos, clipboard, reprocessing, desktop layout, keyboard save, and persistent original and enhanced images.',
   )
 } finally {
   await browser.close()

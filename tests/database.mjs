@@ -16,6 +16,7 @@ grant select,insert,update,delete on storage.objects to authenticated,anon;
 `)
 try {
   await db.exec(readFileSync('supabase/migrations/001_whybook.sql', 'utf8'))
+  await db.exec(readFileSync('supabase/migrations/002_sync_revision.sql', 'utf8'))
   console.log('Migration applied')
   await db.exec(readFileSync('supabase/test.sql', 'utf8'))
   console.log('RLS tests passed')

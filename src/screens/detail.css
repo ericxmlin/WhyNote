@@ -751,3 +751,44 @@
     padding: 17px;
   }
 }
+
+.dt-feedback-column {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+  min-width: 0;
+}
+.dt-checkpoint {
+  display: flex;
+  gap: 8px;
+  margin-top: 7px;
+}
+.dt-checkpoint svg {
+  flex-shrink: 0;
+  margin-top: 4px;
+  color: var(--dt-positive);
+}
+@media (min-width: 960px) {
+  .dt-toolbar > div,
+  .dt-main {
+    width: min(100%, 1200px);
+  }
+  .dt-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+  }
+  .dt-feedback-column {
+    gap: 16px;
+  }
+  .dt-question {
+    position: sticky;
+    top: calc(82px + env(safe-area-inset-top));
+    max-height: calc(100dvh - 108px - env(safe-area-inset-top));
+    overflow-y: auto;
+  }
+  .dt-question > * {
+    flex-shrink: 0;
+  }
+}

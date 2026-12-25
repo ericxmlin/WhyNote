@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { createServer } from 'vite'
 import { cloudEnabled, currentUser, migrateGuest, syncLibrary } from '../src/services/cloud'
+import { syncBase, SyncConflict, reconcile } from '../src/services/syncMerge'
 import type { Library, Question } from '../src/types'
 
 const userId = '11111111-1111-4111-8111-111111111111'
@@ -141,6 +142,8 @@ test('Real SDK with simulated HTTP: login, sync, private media, recovery from em
   const garbage: string[] = []
   let uploads = 0
   let closed = false
+  let offline = false
+  let resent = false
   // The SDK sees a simulated network only. SQL and RLS are exercised separately.
   t.mock.method(globalThis, 'fetch', async (url: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(url, init)
@@ -148,6 +151,15 @@ test('Real SDK with simulated HTTP: login, sync, private media, recovery from em
     assert.equal(hostname, 'mock.example.invalid')
     const method = request.method
     const json = Response.json
+    if (path === '/auth/v1/resend') {
+      const input = await request.json()
+      assert.equal(input.type, 'signup')
+      assert.equal(input.email, authUser.email)
+      assert.equal(params.get('redirect_to'), 'https://app.example.invalid/')
+      resent = true
+      return json({})
+    }
+    if (offline) throw new TypeError('Network unavailable')
     if (path === '/auth/v1/signup' || path === '/auth/v1/recover') {
       assert.equal(params.get('redirect_to'), 'https://app.example.invalid/')
       assert.equal((await request.json()).email, authUser.email)
@@ -209,6 +221,8 @@ test('Real SDK with simulated HTTP: login, sync, private media, recovery from em
   })
 
   assert.equal(await cloud.register(authUser.email, 'password'), null)
+  await cloud.resendVerification(authUser.email)
+  assert.equal(resent, true)
   await cloud.resetPassword(authUser.email)
   assert.equal((await cloud.signIn(authUser.email, 'password')).id, userId)
   await cloud.updatePassword('new-password')
@@ -231,10 +245,24 @@ test('Real SDK with simulated HTTP: login, sync, private media, recovery from em
   files.set(fileName, fileData.slice(0, 32))
   await assert.rejects(cloud.syncLibrary(userId, { ...local, questions: [] }), /integrity/)
   files.set(fileName, fileData)
+  const otherDevice = structuredClone(restored)
+  const base = await syncBase(otherDevice)
+  offline = true
+  const queued = {
+    ...otherDevice,
+    questions: [{ ...q, favorite: false, updatedAt: '2025-03-05T09:00:00.000Z' }],
+  }
+  await assert.rejects(cloud.syncLibrary(userId, queued, { base }))
+  assert.equal(queued.questions[0].favorite, false)
+  offline = false
   const modified = { ...q, note: 'edit', updatedAt: '2025-03-05T10:00:00.000Z' }
   await cloud.syncLibrary(userId, { ...local, questions: [modified] })
   assert.equal(uploads, 1)
   assert.deepEqual((await cloud.syncLibrary(userId, local)).questions, [modified])
+  const recovered = await cloud.syncLibrary(userId, queued, { base })
+  assert.equal(recovered.questions[0].favorite, false)
+  assert.equal(recovered.questions[0].note, 'edit')
+  assert.equal(recovered.questions.length, 1)
   const revised: Question = {
     ...modified,
     updatedAt: '2025-03-06T00:00:00.000Z',
@@ -248,6 +276,23 @@ test('Real SDK with simulated HTTP: login, sync, private media, recovery from em
       { role: 'question', original: image, enhanced: image },
     ],
     status: 'Corrected',
+    pendingRecognition: true,
+    teacherComments: 'Review regrouping.',
+    prefs: { ...prefs, terminology: false, alternatives: true, prevention: false },
+    solution: {
+      analysis: '',
+      concepts: '',
+      approach: '',
+      steps: [],
+      final: '13',
+      mistakes: '',
+      summary: '',
+      examAnswer: '',
+      hints: [],
+      vocabulary: [],
+      alternatives: ['Count on.'],
+      checklist: ['Recheck the sum.'],
+    },
     myAnswer: '13',
     myWork: '4 + 6 + 3 = 13',
     submission: { myAnswer: '12', myWork: '4 + 9 = 12' },
@@ -282,7 +327,16 @@ test('Real SDK with simulated HTTP: login, sync, private media, recovery from em
       },
     ],
   }
-  await cloud.syncLibrary(userId, { ...local, questions: [revised] })
+  const extra = { apiKey: 'never-sync-this-value' }
+  await cloud.syncLibrary(userId, {
+    ...local,
+    questions: [{ ...revised, ...extra }],
+    profile: { ...local.profile, prefs: { ...revised.prefs, ...extra } },
+    profileUpdatedAt: revised.updatedAt,
+  })
+  assert.ok(!JSON.stringify([profile, ...rows.values()]).includes('never-sync-this-value'))
+  const preferences = (await cloud.syncLibrary(userId, { ...local, questions: [] })).profile.prefs
+  assert.deepEqual(preferences, revised.prefs)
   assert.equal(files.size, 10)
   const remote = rows.get(id)!
   assert.equal(Object.keys(remote.media).length, 10)
@@ -337,4 +391,45 @@ test('Real SDK with simulated HTTP: login, sync, private media, recovery from em
   assert.equal(closed, true)
   assert.equal(files.size, 0)
   assert.equal(await cloud.currentUser(), null)
+})
+
+test('Concurrent notes require a current, explicit choice. Unrelated changes and retries survive.', async () => {
+  const base = await syncBase(local)
+  const left = { ...q, note: 'Device note', updatedAt: '2026-03-10T12:00:00Z', favorite: false }
+  const right = {
+    ...q,
+    note: 'Cloud note',
+    updatedAt: '2026-03-10T12:01:00Z',
+    retries: [{ id: 'b', createdAt: updatedAt, myWork: '', myAnswer: '13', corrected: true }],
+  }
+  const first = () => reconcile(left, left.updatedAt, right.updatedAt, async () => right, { base })
+  await assert.rejects(
+    first(),
+    (error: unknown) => error instanceof SyncConflict && error.groups.join() === 'note',
+  )
+  const choice = { local: left.updatedAt, remote: right.updatedAt, keep: 'cloud' as const }
+  const options = { base, choices: { [q.id]: choice } }
+  const result = await reconcile(left, left.updatedAt, right.updatedAt, async () => right, options)
+  assert.equal(result.value.note, right.note)
+  assert.deepEqual(result.value.retries, right.retries)
+  assert.equal(result.value.favorite, false)
+  assert.ok(Date.parse(result.at) > Date.parse(right.updatedAt))
+  await assert.rejects(
+    reconcile(left, left.updatedAt, '2026-03-11T12:00:00Z', async () => right, options),
+    SyncConflict,
+  )
+  const mine = await reconcile(left, left.updatedAt, right.updatedAt, async () => right, {
+    base,
+    choices: { [q.id]: { ...choice, keep: 'local' } },
+  })
+  assert.equal(mine.value.note, left.note)
+  const preferences = await reconcile(
+    { ...local.profile, nickname: 'New name' },
+    left.updatedAt,
+    right.updatedAt,
+    async () => ({ ...local.profile, theme: 'dark' }),
+    { base },
+  )
+  assert.equal(preferences.value.theme, 'dark')
+  assert.equal(preferences.value.nickname, 'New name')
 })
