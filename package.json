@@ -8,6 +8,8 @@
     "icons": "node scripts/icons.mjs",
     "prebuild": "npm run icons",
     "preoffline": "npm run icons",
+    "build:pages": "npm run icons && vite build --mode pages && node scripts/check-pages.mjs",
+    "test:pages": "node tests/pages.mjs",
     "build": "npm run typecheck && vite build",
     "typecheck": "tsc --noEmit",
     "api": "tsx server/index.ts",

@@ -15,15 +15,15 @@ const types = {
   '.webp': 'image/webp',
   '.webmanifest': 'application/manifest+json',
 }
-const root = resolve('dist')
+const pages = process.argv.includes('--pages')
+const base = pages ? '/WhyNote/' : '/'
+const root = resolve(pages ? 'dist-pages' : 'dist')
 const port = Number(process.env.PORT || 4173)
 const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost')
-    const file = resolve(
-      root,
-      '.' + (url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname)),
-    )
+    if (!url.pathname.startsWith(base)) throw Error()
+    const file = resolve(root, decodeURIComponent(url.pathname.slice(base.length)) || 'index.html')
     const type = types[extname(file)]
     if (!file.startsWith(root + sep) || !type || !['GET', 'HEAD'].includes(req.method)) throw Error()
     const data = await readFile(file)
@@ -38,4 +38,4 @@ const server = createServer(async (req, res) => {
     res.end('Not found')
   }
 })
-server.listen(port, '127.0.0.1', () => console.log('WhyBook · http://127.0.0.1:' + port + '/'))
+server.listen(port, '127.0.0.1', () => console.log('WhyBook · http://127.0.0.1:' + port + base))

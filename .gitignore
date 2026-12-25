@@ -9,3 +9,4 @@ ios/
 artifacts/
 *.local
 .DS_Store
+dist-pages/

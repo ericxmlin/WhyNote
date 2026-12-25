@@ -1,3 +1,4 @@
+import { asset } from '../assets'
 import { useState } from 'react'
 import {
   BookOpen,
@@ -19,6 +20,40 @@ import { fileToImage } from '../services/image'
 import { cloudEnabled, deleteAccount, signOut } from '../services/cloud'
 import { forgetAccount, migrate, remove, saveProfile, sync, useLibrary } from '../library'
 import type { Library, T } from '../types'
+
+// The old demo saved only three indexes. Its problems differ from the nine full samples.
+function PreviousDemo() {
+  try {
+    const state = JSON.parse(localStorage.getItem('whybook.demo.v1') || '{}')
+    const titles = [
+      'Checking the domain',
+      'Getting the force direction right',
+      'Predicting an equilibrium shift',
+    ]
+    const rows = titles.map((title, i) => {
+      const saved = Array.isArray(state.saved) && state.saved.includes(i)
+      const done = Array.isArray(state.done) && state.done.includes(i)
+      if (!saved && !done) return null
+      return (
+        <p key={title}>
+          {title}
+          <br />
+          <small>{[saved && 'Saved', done && 'Retry correct'].filter(Boolean).join(' · ')}</small>
+        </p>
+      )
+    })
+    if (rows.some(Boolean))
+      return (
+        <details className="panel" style={{ padding: 18 }}>
+          <summary>Previous demo progress</summary>
+          {rows}
+        </details>
+      )
+  } catch {
+    /* Storage can be unavailable in private browsing. */
+  }
+  return null
+}
 
 export type SetupMode = 'courses' | 'prefs' | 'onboard'
 type Panel = 'edit' | 'theme' | 'privacy' | 'samples' | 'signout' | 'delete' | 'import'
@@ -110,8 +145,9 @@ export function Profile({ lib, t, name, setup, login, notify }: Props) {
   return (
     <main className="wrap profile-page">
       <h1>{t('Profile')}</h1>
+      {!user && <PreviousDemo />}
       <section className="panel profile-head">
-        <img className="avatar" alt="" src={p.avatar || '/avatar.svg'} />
+        <img className="avatar" alt="" src={p.avatar || asset('/avatar.svg')} />
         <div>
           <h2>{name}</h2>
           <small>
@@ -181,7 +217,7 @@ export function Profile({ lib, t, name, setup, login, notify }: Props) {
             }}
           >
             <div className="avatar-edit">
-              <img className="avatar" src={avatar || '/avatar.svg'} alt="" />
+              <img className="avatar" src={avatar || asset('/avatar.svg')} alt="" />
               <label className="link st-photo">
                 {t('Change photo')}
                 <input

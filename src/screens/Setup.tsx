@@ -1,3 +1,4 @@
+import { asset } from '../assets'
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
@@ -527,7 +528,7 @@ export function Setup({ profile, mode, onDone, onClose, onLogin }: Props) {
             </div>
           ) : page === 'welcome' ? (
             <div className="st-brand">
-              <img src="/logo.svg?wb=w" alt="" width={40} height={40} />
+              <img src={asset('/logo.svg?wb=w')} alt="" width={40} height={40} />
               {t('WhyBook')}
             </div>
           ) : (
@@ -548,7 +549,7 @@ export function Setup({ profile, mode, onDone, onClose, onLogin }: Props) {
             <div className="st-intro">
               {page === 'welcome' && (
                 <div className="st-illustration">
-                  <img src="/notebook.webp" alt="" />
+                  <img src={asset('/notebook.webp')} alt="" />
                 </div>
               )}
               <h2 ref={heading} tabIndex={-1} id="st-title">

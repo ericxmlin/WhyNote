@@ -1,3 +1,4 @@
+import { asset } from './assets'
 import { createRoot } from 'react-dom/client'
 import { useEffect, useRef, useState } from 'react'
 import { Capacitor } from '@capacitor/core'
@@ -246,7 +247,7 @@ function Shell({ lib }: { lib: Library }) {
           <div className="wrap">
             <div className="brand">
               <button className="wordmark" onClick={() => navigate('home')}>
-                <img src="/logo.svg?wb=w" alt="" />
+                <img src={asset('/logo.svg?wb=w')} alt="" />
                 <span>{tr('brand')}</span>
               </button>
             </div>
@@ -271,7 +272,7 @@ function Shell({ lib }: { lib: Library }) {
                 <ChevronDown size={15} />
               </button>
               <button className="profile-btn" onClick={() => navigate('profile')} aria-label={tr('profile')}>
-                <img src={p.avatar || '/avatar.svg'} alt="" />
+                <img src={p.avatar || asset('/avatar.svg')} alt="" />
                 <span className="ellipsis">{name}</span>
                 <ChevronDown size={16} />
               </button>
@@ -537,7 +538,7 @@ function App() {
   if (!lib)
     return (
       <div id="launch">
-        <img src="/logo.svg?wb=w" width="76" alt="" />
+        <img src={asset('/logo.svg?wb=w')} width="76" alt="" />
         WhyBook
       </div>
     )
@@ -547,6 +548,9 @@ void boot()
 createRoot(document.getElementById('root')!).render(<App />)
 if (import.meta.env.PROD && !Capacitor.isNativePlatform() && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    void navigator.serviceWorker.register('/sw.js').catch(() => {})
+    void navigator.serviceWorker
+      .register(asset('/sw.js'), { scope: import.meta.env.BASE_URL, updateViaCache: 'none' })
+      .then((registration) => registration.update())
+      .catch(() => {})
   })
 }

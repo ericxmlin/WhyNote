@@ -1,3 +1,4 @@
+import { asset } from '../assets'
 import { BookOpen, Bookmark, ChevronRight, Image as Picture, PenLine, Plus, X } from 'lucide-react'
 import { courseName } from '../curricula'
 import type { Library, Question, T } from '../types'
@@ -45,7 +46,7 @@ export function Home({ t, lib, qs, setup, courses, view, open, add, resume, disc
     <main className="home wrap">
       <div className="dash">
         <section className="focus-card">
-          <img src="/notebook.svg" alt="" className="pad-art" />
+          <img src={asset('/notebook.svg')} alt="" className="pad-art" />
           <h1>{t('AI Mistake Analysis')}</h1>
           <p>{t('Find out where you went wrong.')}</p>
           <div className="hero-actions">
