@@ -1,15 +1,16 @@
 # WhyNote
+
 Your personalized AI-driven mistake book.
 
-**[在线体验 WhyBook Demo →](https://ericxmlin.github.io/WhyNote/)**　手机或电脑浏览器直接打开，无需注册或安装 Node.js。
+**[Try the WhyBook demo →](https://ericxmlin.github.io/WhyNote/)** Open it on your phone or computer. You can start without an account or a Node.js installation.
 
-任选一道代数、AP 物理或 AP 化学例题，查看出错的第一步和原因，再点 **Try again** 重做。三道例题均使用预设解析，不调用实时 AI。收藏和重做进度只保存在当前浏览器中。
+Pick a problem in Algebra II, AP Physics 1, or AP Chemistry. Find the first step where the solution goes wrong, read the explanation, and select **Try again** to work through the problem yourself. All three examples use prewritten explanations without calling a live AI service. The demo saves favorites and retry progress only in your current browser.
 
-这个仓库存放 **WhyBook V1.0** 的完整源码。项目含网页、iOS 和 Android 的构建配置、AI 服务端、数据库迁移、测试和设计资源。
+This repository contains the full source code for **WhyBook V1.0**, including the web app, iOS and Android build configurations, AI server, database migrations, tests, and design assets.
 
-## 从 GitHub 运行完整应用
+## Run the full app from GitHub
 
-安装 [Node.js 24 LTS](https://nodejs.org/) 和 Git 后，在终端运行
+Install [Node.js 24 LTS](https://nodejs.org/) and Git, then run the following commands in a terminal.
 
 ```sh
 git clone https://github.com/ericxmlin/WhyNote.git
@@ -18,44 +19,48 @@ npm ci
 npm run dev
 ```
 
-打开终端显示的本地地址即可试用。默认启用访客演示，使用示例解析，无需 API 密钥。
+Open the local URL shown in the terminal. The app starts in guest mode with sample analyses and requires no API keys.
 
-- 编译网页时执行 `npm run build`，随后执行 `npm start`。
-- 生成单文件演示版时执行 `npm run offline`，再打开 `artifacts/WhyBook-Offline.html`。
-- 要生成带下载页的完整演示包，先在干净的演示环境中完成以上两项构建，再用 Python 3 运行 `python3 scripts/package_release.py`。打包脚本从 Git 跟踪的文件中收集源码，结果保存在 `dist/downloads/`。发布前请核对配置与文件清单。
-- 运行 `npm test` 检查核心逻辑，其他检查见[测试指南](docs/Testing.md)。启用云同步或真实 AI 时只需在本机填写配置。请勿提交任何真实密钥、学生资料或个人作答。
+- To **run the web build**, use `npm run build`, then `npm start`.
+- To **try the single-file demo**, run `npm run offline`, then open `artifacts/WhyBook-Offline.html`.
+- To **create a release package**, build both versions in a clean demo environment. Then use Python 3 to run `python3 scripts/package_release.py`. The script collects source files tracked by Git and writes the package and download page to `dist/downloads/`. Check the configuration and file list before publishing.
+- To **test the core logic**, run `npm test`. See the [testing guide](docs/Testing.md) for additional checks.
 
-## 使用 WhyBook
+Keep cloud sync and live AI settings in local configuration files. Never commit real credentials, student information, or personal submissions.
+
+## Using WhyBook
 
 **Every mistake has a why.**
 
-WhyBook 帮学生保留题目与原来的解题过程，找到第一个有证据的错误，理解原因，再独立重做。应用界面、示例及 AI 反馈默认采用美式英语。导入的题目和学生作答保留原文。本文用中文介绍部署和使用。
+WhyBook keeps the problem and your original work together. It uses the steps you show to identify the first mistake it can verify. You can then review what went wrong and try the problem again on your own. The interface, examples, and AI feedback default to US English. Imported questions and student answers keep their original wording.
 
-## 试用离线版
+### Try the offline version
 
-1. 在本机生成离线版，或使用发布包中已生成的文件。电脑上用新版 Chrome 或 Edge 打开 `artifacts/WhyBook-Offline.html`。部分浏览器会限制本地文件的存储或相机权限，遇到这种情况请用下面的本机运行方式。无需注册或配置任何密钥。
-2. **Recently Added** 的第一条是二次函数示例。打开后点第三行，查看为何顶点不在区间内。展开 **How to Fix It**，可继续查看端点计算。点 **Try Again** 输入另一份解答，确定改对后勾选 **Mark as corrected**，最后点 **Save attempt**。原始解答会保留在 **Original submission**。
-3. 主页蓝色卡片点 **Import Photo** 选择已有图片。手机底栏正中的相机按钮用于拍照，宽屏通过顶部 **Scan** 使用相机。也可以点 **Enter Manually** 输入文字。每次录一题，最多五张照片，可分别指定题干、解题过程、学生答案和参考答案。
-4. 通过四角裁剪、旋转及 **Smart Enhance** 检查图片。确认后可以手动补题，直接 **Save Without Analysis**。没有 AI 凭据时可以只存图片，软件不会配上无关示例。手打公式使用美元符号包围，如 `$x^2-4x+3$`。
-5. **Notebook** 提供搜索、筛选、列表、图卡、批量收藏和删除。**Filters → Origin → My own** 只看个人题目。**Profile → Remove sample questions** 可以清空示例及其笔记，个人题目不受影响。
-6. **Profile → Learning setup** 可重新设置课程和年级。也可在网页地址末尾加 `#setup`，在全新浏览器中直接打开欢迎页。正式模式和原生应用首次启动会进入引导。**AI preferences** 提供三种解释方式、隐藏答案与增强对比选项。
-7. 周进度从设备本地时间星期一零点算起。以当前课程体系本周新录入的个人题目为分母，状态手动设为 **Corrected** 的题目为分子。浏览解析、做示例或只提交一次重做都不会提高这个比例。
+1. Build the offline version locally or use the copy in the release package. **Open the demo** by loading `artifacts/WhyBook-Offline.html` in a recent desktop version of Chrome or Edge. If your browser restricts storage or camera access for local files, use the local server described below. You can try the demo without an account or API keys.
+2. Under **Recently Added**, open the first example, **Minimum of a Quadratic**. Select the third line to see why the vertex falls outside the given interval. Expand **How to Fix It** to see how to evaluate the endpoints. Select **Try Again** and enter a new solution. Once you have checked it, select **Mark as corrected**, then **Save attempt**. Your first solution remains under **Original submission**.
+3. To **add a question**, select **Import Photo** on the blue home screen card to choose an existing image. To take a photo, use the center camera button in the bottom bar on a phone or **Scan** at the top on wider screens. You can also select **Enter Manually** to type. Add one question at a time with up to five photos. Label each photo as the question, your work, your answer, or the reference answer.
+4. To **check the images**, adjust the four crop corners, rotate the page, or use **Smart Enhance**. Add missing text if needed, then select **Save Without Analysis**. Without AI credentials, you can save just the images. WhyBook will leave the analysis blank. Wrap typed math in dollar signs, as in `$x^2-4x+3$`.
+5. In **Notebook**, you can search, filter, and switch between list and card views. You can also add several questions to favorites or delete them in one go. Choose **Filters → Origin → My own** to see only your questions. **Profile → Remove sample questions** removes the examples and their notes while keeping your own questions.
+6. Use **Profile → Learning setup** to change courses and grade level. In a fresh browser profile, append `#setup` to the web address to open the welcome screen. Live mode and native apps show onboarding on first launch. **AI preferences** offers three explanation styles, an option to hide answers, and enhanced contrast.
+7. **Weekly Progress** resets on Monday at midnight in your device's time zone. It counts only your own questions added this week in the current curriculum. The percentage is the share of those questions you have manually marked **Corrected**. Reading an explanation, working on a sample, or saving a retry alone does not raise the percentage.
 
-## 在电脑上运行已构建的网页
+### Run the built web app locally
 
-安装 [Node.js 24 LTS](https://nodejs.org/)。在包含 `package.json` 和已构建的 `dist` 文件夹的项目根目录打开终端。使用发布包时已包含这些文件，直接执行
+Install [Node.js 24 LTS](https://nodejs.org/). Open a terminal in the project root containing `package.json` and the built `dist` directory. The release package already includes both.
 
 ```sh
 npm start
 ```
 
-保持窗口打开，访问 [http://127.0.0.1:4173/](http://127.0.0.1:4173/)。结束时按 Ctrl+C。此服务仅限本机访问。如需用手机测试局域网、制作 APK 或生成 iOS 工程，请读 [真机与构建指南](docs/Mobile.md)。
+Keep the terminal open and visit [http://127.0.0.1:4173/](http://127.0.0.1:4173/). Press Ctrl+C to stop the server. Only the computer running the server can reach it. See the [mobile build and device testing guide](docs/Mobile.md) to test on a phone over your local network, build an APK, or generate an iOS project.
 
-**数据位置**　在线演示、本地 HTML、本机服务器和手机原生应用使用各自的本地存储。访客数据不会自动迁移。相同网址、浏览器配置和设备下刷新可恢复。隐私模式、清理站点数据、重置应用或卸载都可能丢失记录。源码包不包含使用者的题目或账号。
+**Where your data lives**
 
-## 继续开发
+The online demo, offline HTML file, local server, and native apps each use separate local storage. Guest records stay where you created them. To find them again, use the same address, browser profile, and device. Private browsing, clearing site data, resetting the app, or uninstalling it can erase records. The source package contains no user questions or accounts.
 
-安装 Node.js 后，打开项目目录，运行以下命令。首次安装需要联网。
+## Development
+
+With Node.js installed, run these commands from the project directory. The first installation requires internet access.
 
 ```sh
 node --version
@@ -64,44 +69,64 @@ npm ci
 npm run dev
 ```
 
-使用终端显示的 Local 地址。修改源文件后自动刷新。停止后可执行 `npm run build` 重新生成 `dist`，执行 `npm run offline` 更新离线 HTML。前端配置有变时也要重新构建。即使开发环境已连接真实服务，单文件版也固定使用本地访客模式。
+Open the **Local** URL printed in the terminal. The page refreshes as you edit the source. After stopping the development server, run `npm run build` to regenerate `dist` and `npm run offline` to update the offline HTML file. Rebuild after changing frontend configuration. The single-file version always runs in local guest mode, even when the development environment connects to live services.
 
-### 项目结构和关键选择
+### Project structure
 
-| 模块 | 代码及职责 |
+| Area | Implementation |
 | --- | --- |
-| 应用与导航 | `src/main.tsx` 处理标签、录题、相机与弹窗。Web 首次打开直接展示首页，避免在试用前必须注册 |
-| 界面 | `src/screens/` 和 `src/components/` 使用 React、TypeScript、Lucide、KaTeX、Inter，支持暗色、安全区和减少动效 |
-| 本地状态 | `src/library.ts` 通过 Zustand 和 IndexedDB 管理按账号隔离的资料、草稿、错题与删除标记。重做单独追加 |
-| 课程 | `src/curricula/` 定义 64 门预设课、年级和版本。另可建自定义课。四门重点 AP 课程配有专门指导 |
-| 资源 | `src/locales/en.json` 与 `en-US.json` 保存导航文案与以英文原文为键的 i18next 词库。新文案用 t 函数，运行 `npm run locales` 更新。示例题正文在课程目录 |
-| 图片 | `src/services/image.ts` 完成本地边界检测、透视变换、纠偏、降噪及增强。保留经方向归一化、缩放和压缩的未裁剪图与处理图，不做生成式补画，不抹除笔迹 |
-| 模型 | `src/services/ai.ts` 只连自己的受保护 API。`server/` 保存提示词、提供商适配、Zod 校验与证据规则 |
-| 同步 | `src/services/cloud.ts` 与 `supabase/migrations/001_whybook.sql` 提供用户、题目、媒体索引、使用记录、行级权限与私有对象存储 |
-| 品牌与移动端 | `public/` 包含蓝绿折页 W 矢量标志、插画、头像及 180、192、512、1024 像素图标。修改 `public/logo.svg` 后运行 `npm run icons` 即可同步浏览器标签、主屏幕图标和带安全边距的 PWA 图标 |
+| App and navigation | `src/main.tsx` manages tabs, question entry, camera access, and dialogs. The web demo opens on the home screen so visitors can try it without signing up. |
+| Interface | `src/screens/` and `src/components/` use React, TypeScript, Lucide, KaTeX, and Inter. They support dark mode, device safe areas, and reduced motion. |
+| Local storage | `src/library.ts` uses Zustand and IndexedDB to keep profiles, drafts, questions, and deletion markers separate for each account. Each retry adds a new attempt. |
+| Courses | `src/curricula/` defines 64 preset courses, grade levels, and curriculum versions. Students can create custom courses. Four AP courses include subject-specific guidance. |
+| Localization | `src/locales/en.json` and its companion `en-US.json` contain navigation labels and i18next translations keyed by English source text. Wrap new strings in `t()` and run `npm run locales` to update the catalog. Sample questions live in the curriculum directory. |
+| Image processing | `src/services/image.ts` detects page edges, corrects perspective and skew, reduces noise, and enhances images on the device. It corrects orientation, resizes, and compresses the original. It saves that uncropped image alongside the processed copy. It does not generate missing details or erase handwriting. |
+| AI analysis | `src/services/ai.ts` calls only the app's protected API. The `server/` directory contains prompts, provider adapters, Zod validation, and rules for deciding whether a student's work supports a diagnosis. |
+| Cloud sync | `src/services/cloud.ts` and `supabase/migrations/001_whybook.sql` handle user records, questions, media references, usage logs, row-level security, and private object storage. |
+| Branding and mobile assets | `public/` contains the blue and mint folded-page W logo, illustrations, an avatar, and icons at 180, 192, 512, and 1024 pixels. After editing `public/logo.svg`, run `npm run icons` to regenerate the favicon, home screen icons, and maskable PWA icon with safe margins. |
 
-我们选用 React Web 与 Capacitor 7，让网页、单文件版和移动端共用同一套裁剪、公式渲染及数据逻辑。这样浏览器无需 Expo Go，手机应用可以调用系统相机和照片选择器。iOS、Android 工程按需由 Capacitor 生成。此版本使用 WebView 和 IndexedDB，未使用 Expo Router 或原生 SQLite。
+React and Capacitor 7 let the web app, single-file demo, and mobile apps share cropping, math rendering, and data handling. The browser version runs without Expo Go. Mobile apps can use the system camera and photo picker. Capacitor generates iOS and Android projects on demand. This version uses a WebView and IndexedDB and has no dependency on Expo Router or native SQLite.
 
-### 从演示版启用云端和真实分析
+### Guest mode, cloud sync, and live AI
 
-- **完整应用的访客模式**　不用准备任何配置。九道英文样题附有独立的作答和分析，全部标注为 **Sample AI Analysis**。微积分题包含一种正确解法。新上传的图片只能手动整理。
-- **账号和同步**　先读 [Supabase 配置](docs/Supabase.md)，在独立测试项目运行 SQL，设置邮箱回跳和前端 `.env.local`。账号登录后可选择复制访客题目。数据库以用户和题目 UUID 组成联合主键，题目中的课程快照、步骤、笔记、重做保存在 JSONB，图片通过私有桶关联。同步会校验归属，按 ID 合并重做，普通冲突按更新时间处理。
-- **真实 AI**　按 [AI 服务指南](docs/AI.md) 配置 `server/.env`，在另一个终端执行 `npm run api`，把前端 API 地址指向该服务并重启。登录后点 **Read Photos**，校对题干、识别不清的符号和逐行过程，再选择 **Analyze My Mistake** 或 **Get Solution**。若没有足够的作答证据，只提供一般指导。请勿把 AI 密钥或管理员密钥写进 VITE 变量、网页或安装包。
-- **更多资料**　[课程和学术边界](docs/Curricula.md) · [Android 和 iOS](docs/Mobile.md) · [测试步骤及验收表](docs/Testing.md)。
+**Guest mode in the full app**
 
-## 当前状态与限制
+No setup is required. Each of the nine English sample questions includes its own worked response and an explanation labeled **Sample AI Analysis**. The calculus example includes a correct solution. For new uploads, you can organize photos manually in guest mode.
 
-- 已完成网页和离线访客流程、图像处理、英文引导、可交互示例、错题管理和重做。开发时使用 Node 24、Chromium，测试细节见验收表。
-- 已实现真实接口、数据库迁移和权限策略。测试使用本地模拟服务与隔离数据库。未配置付费模型、线上 Supabase、真实邮件投递或多设备服务，不能据此保证真实识别精度。
-- 自动检测适合清晰、背景有反差的纸面。复杂页面需手动调四角。分析步骤可点开看反馈，尚无可靠的笔迹区域坐标，无法直接跳到原图对应笔画。长时间、大量高分辨率图片可能触发浏览器配额。
-- AP 信息采用一般学术主题和公开课程入口，未按指定年份的官方课程与考试说明逐条审核。WhyBook 独立于 College Board。模型解答可能有误，尤其要核对符号、单位、适用范围与证据。
-- 已生成和同步两端原生测试工程。尚未编译、签名、安装到真机或提交商店。非公开发行版。
-- 拍摄之前遮住姓名、学校、学号和考号。裁剪不会遮盖留存的原图。账号模式会同步原图和处理图，单独确认后才向第三方 AI 传送处理图和解题内容。未成年人使用前需与监护人确认。公开发布前应完成隐私、区域合规、安全与可访问性审查。
+**Accounts and sync**
 
-## 后续优先级
+Follow the [Supabase setup guide](docs/Supabase.md). Run the SQL in a separate test project, configure the email redirect URL, and set the frontend variables in `.env.local`. After signing in, you can choose to copy your guest questions into your account.
 
-1. 使用获授权的匿名测试卷，针对识别不清、正确替代解法和缺失证据评估真实模型。引入可靠的步骤定位数据。
-2. 验证真实邮件、双账号云端隔离、跨设备离线冲突恢复以及 iOS、Android 相机和容量边界。
-3. 完成课程框架年度核对与隐私合规评审。再评估多语言、复习计划和错题导出等后续需求。
+The database uses a composite primary key made up of the user UUID and question UUID. Each question stores a course snapshot, steps, notes, and retries in JSONB. Images are linked to a private storage bucket. Sync checks ownership, merges retries by ID, and resolves other conflicts by update time.
 
-第三方库许可信息见 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)。
+**Live AI analysis**
+
+1. Follow the [AI service guide](docs/AI.md) to configure `server/.env`. In a separate terminal, run `npm run api`. Point the frontend at that API and restart the frontend.
+2. Sign in and select **Read Photos**. Check the question, any symbols the system could not read confidently, and each line of your work.
+3. Choose **Analyze My Mistake** or **Get Solution**. If the submitted work provides too little evidence to identify an error, the app offers general guidance.
+
+Keep AI provider keys and administrator credentials out of `VITE_` variables, web pages, and app packages.
+
+Related guides in Chinese · [Curriculum and academic scope](docs/Curricula.md) · [Android and iOS](docs/Mobile.md) · [Test procedures and acceptance checklist](docs/Testing.md)
+
+## Current status and limitations
+
+- The web and offline guest flows support image processing, English onboarding, interactive examples, notebook management, and retries. Development and testing used Node.js 24 and Chromium. See the acceptance checklist for details.
+- The live service integrations, database migrations, and access policies are implemented. Tests used local mock services and an isolated database. They did not exercise paid models, hosted Supabase, real email delivery, or cross-device sync. Recognition accuracy on real submissions remains unverified.
+- Automatic page detection works best when the page is clear and contrasts with its background. For complex images, adjust the four corners manually. You can open a step to read feedback, but the app cannot yet reliably locate the corresponding handwriting in the original photo. Storing many high-resolution images over time may exhaust the browser's storage quota.
+- AP content draws on general academic topics and public course pages. It has not been checked item by item against the official Course and Exam Description for a specific year. WhyBook is independent of the College Board. AI solutions can be wrong. Double-check symbols, units, assumptions, and the evidence behind each explanation.
+- Both native test projects have been generated and synced. Neither has been compiled, signed, installed on a physical device, or submitted to an app store. The native apps are not ready for public release.
+
+### Privacy
+
+Cover names, school details, student IDs, and exam numbers **before taking a photo**. Cropping leaves the original image intact. When you use an account, WhyBook syncs both the original and the processed image. It sends the processed image and your work to a third-party AI provider only after you confirm that step separately.
+
+Minors should check with a parent or guardian before using the app. Before a public release, review privacy, regional legal requirements, security, and accessibility.
+
+## Roadmap
+
+1. Evaluate live models on authorized, anonymized test papers. Include ambiguous handwriting, valid alternative solutions, and cases with too little evidence. Collect reliable coordinates for each solution step.
+2. Verify email delivery, data isolation between two accounts, and recovery from conflicting offline edits across devices. Test camera behavior and storage limits on iOS and Android.
+3. Complete the annual curriculum review and the privacy compliance review. Then assess demand for more languages, review schedules, and notebook exports.
+
+See [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) for third-party licenses.
