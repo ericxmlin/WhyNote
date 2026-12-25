@@ -2,13 +2,31 @@
 
 Your personalized AI-driven mistake book.
 
-**[Try the WhyBook demo →](https://ericxmlin.github.io/WhyNote/)** Open it on your phone or computer. You can start without an account or a Node.js installation.
+## [Launch WhyBook →](https://ericxmlin.github.io/WhyNote/)
 
-Pick a problem in Algebra II, AP Physics 1, or AP Chemistry. Find the first step where the solution goes wrong, read the explanation, and select **Try again** to work through the problem yourself. All three examples use prewritten explanations without calling a live AI service. The demo saves favorites and retry progress only in your current browser.
+Open WhyBook directly in your browser. No installation required. Start for free in Guest Mode.
 
-This repository contains the full source code for **WhyBook V1.0**, including the web app, iOS and Android build configurations, AI server, database migrations, tests, and design assets.
+**Every mistake has a why.**
 
-## Run the full app from GitHub
+## Use WhyBook Online
+
+Open the link above on your phone, tablet, or computer. Select **Import Photo**, use the camera button, or select **Enter Manually**. Save your first problem with **Save Without Analysis**. Find it in **Notebook** to add a note, mark it as a favorite, or try it again.
+
+To explore a diagnosis, open **Minimum of a Quadratic** under **Recently Added**, select the first incorrect line, and expand **How to Fix It**. Try your own solution with **Try Again**. Sample analyses are prewritten. The app keeps the original language of imported questions and answers.
+
+On supported devices, choose **Install app** or **Add to Home Screen** in the browser menu. Let the first online visit finish before going offline.
+
+### Guest Mode
+
+The public site includes the full local notebook, 64 preset courses, custom courses, nine labeled samples, and weekly progress. No sign-in or API key is required. Guest records stay on this device in this browser profile. Clearing site data can erase them. Where available, **Profile → Previous demo progress** shows saved items and successful retries from the earlier three-question demo separately.
+
+### Connect Your Own AI
+
+The public site serves static files. Live recognition, AI feedback, account access, and cloud sync require separate services. You can always save a question manually.
+
+## Local Development
+
+This repository contains the full source for **WhyBook**, including the web app, mobile build configurations, AI server, database migrations, tests, and design assets.
 
 Install [Node.js 24 LTS](https://nodejs.org/) and Git, then run the following commands in a terminal.
 
@@ -28,9 +46,9 @@ Open the local URL shown in the terminal. The app starts in guest mode with samp
 
 Keep cloud sync and live AI settings in local configuration files. Never commit real credentials, student information, or personal submissions.
 
-## Using WhyBook
+Run `npm run build:pages` and `npm run test:pages` to build and check the GitHub Pages version under `/WhyNote/`. The output goes to `dist-pages/`. The standalone domain and Capacitor builds still use `dist/`.
 
-**Every mistake has a why.**
+## Using WhyBook
 
 WhyBook keeps the problem and your original work together. It uses the steps you show to identify the first mistake it can verify. You can then review what went wrong and try the problem again on your own. The interface, examples, and AI feedback default to US English. Imported questions and student answers keep their original wording.
 
@@ -58,7 +76,7 @@ Keep the terminal open and visit [http://127.0.0.1:4173/](http://127.0.0.1:4173/
 
 The online demo, offline HTML file, local server, and native apps each use separate local storage. Guest records stay where you created them. To find them again, use the same address, browser profile, and device. Private browsing, clearing site data, resetting the app, or uninstalling it can erase records. The source package contains no user questions or accounts.
 
-## Development
+## Development workflow
 
 With Node.js installed, run these commands from the project directory. The first installation requires internet access.
 
@@ -85,9 +103,11 @@ Open the **Local** URL printed in the terminal. The page refreshes as you edit t
 | Cloud sync | `src/services/cloud.ts` and `supabase/migrations/001_whybook.sql` handle user records, questions, media references, usage logs, row-level security, and private object storage. |
 | Branding and mobile assets | `public/` contains the blue and mint folded-page W logo, illustrations, an avatar, and icons at 180, 192, 512, and 1024 pixels. After editing `public/logo.svg`, run `npm run icons` to regenerate the favicon, home screen icons, and maskable PWA icon with safe margins. |
 
+## Mobile Development
+
 React and Capacitor 7 let the web app, single-file demo, and mobile apps share cropping, math rendering, and data handling. The browser version runs without Expo Go. Mobile apps can use the system camera and photo picker. Capacitor generates iOS and Android projects on demand. This version uses a WebView and IndexedDB and has no dependency on Expo Router or native SQLite.
 
-### Guest mode, cloud sync, and live AI
+## Optional services
 
 **Guest mode in the full app**
 
@@ -117,7 +137,7 @@ Related guides in Chinese · [Curriculum and academic scope](docs/Curricula.md) 
 - AP content draws on general academic topics and public course pages. It has not been checked item by item against the official Course and Exam Description for a specific year. WhyBook is independent of the College Board. AI solutions can be wrong. Double-check symbols, units, assumptions, and the evidence behind each explanation.
 - Both native test projects have been generated and synced. Neither has been compiled, signed, installed on a physical device, or submitted to an app store. The native apps are not ready for public release.
 
-### Privacy
+## Privacy & Security
 
 Cover names, school details, student IDs, and exam numbers **before taking a photo**. Cropping leaves the original image intact. When you use an account, WhyBook syncs both the original and the processed image. It sends the processed image and your work to a third-party AI provider only after you confirm that step separately.
 
